@@ -1268,6 +1268,16 @@ def orgs_surface(oid: int, force: bool = False):
     return surface.collect(o, config.load(), force=force)
 
 
+@app.get("/api/orgs/{oid}/lookalikes")
+def orgs_lookalikes(oid: int, force: bool = False):
+    o = db.one("SELECT * FROM orgs WHERE id = ?", (oid,))
+    if not o:
+        raise HTTPException(404)
+    if not (o["domains"] or "").strip():
+        return {"domains": [], "total": 0, "mail_total": 0, "signals": [], "generated": db.now_iso()}
+    return surface.collect_lookalikes(o, config.load(), force=force)
+
+
 # ----------------------------------------------------------------- status de serviços
 def _status_services(where="", params=()):
     rows = db.rows(f"""SELECT s.*, st.level, st.label, st.summary, st.signals, st.latency_ms, st.checked, st.changed

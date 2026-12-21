@@ -1516,6 +1516,25 @@ function domSurface(d) {
     ${subs.length ? `<div class="sg-h">Subdomínios (${subs.length}) <span class="meta">${esc((d.sub_sources || ["crt.sh"]).join(" · "))}</span></div><div class="sub-tags">${subs.slice(0, 80).map((h) => `<span class="pill mono">${esc(h)}</span>`).join(" ")}${subs.length > 80 ? ` <span class="meta">+${subs.length - 80}</span>` : ""}</div>` : ""}
     ${(d.gaps || []).length ? `<p class="meta">Falhas de fonte: ${esc(d.gaps.join("; "))}</p>` : ""}</div>`;
 }
+async function loadLookalikes(id, force) {
+  const body = $("#lookalike-body");
+  if (!body) return;
+  body.innerHTML = empty("analisando variantes (centenas de consultas DNS, pode levar ~1 min)…");
+  try { body.innerHTML = lookalikesHTML(await api(`/api/orgs/${id}/lookalikes${force ? "?force=1" : ""}`)); }
+  catch (err) { body.innerHTML = `<div class="empty">Erro: ${esc(err.message)}</div>`; }
+}
+function lookalikesHTML(s) {
+  const doms = s.domains || [];
+  if (!doms.length) return empty("Nenhum domínio para analisar.");
+  const sig = (s.signals || []).map((x) => `<li class="sig-${x.sev.toLowerCase()}"><b>[${x.sev}]</b> ${esc(x.text)}</li>`).join("");
+  return `<div class="surface-sum"><span class="pill ${s.mail_total ? "st-r" : "st-y"}">${s.total} registrado(s)${s.mail_total ? ` · ${s.mail_total} com MX` : ""}</span>
+      <span class="meta">gerado ${ago(s.generated)}</span></div>
+    ${sig ? `<ul class="sig-list">${sig}</ul>` : ""}
+    ${doms.map((d) => `<div class="surface-dom"><h4 class="section-title mono">${esc(d.domain)} <span class="meta">${d.registered.length} registrado(s) de ${d.checked} variantes</span></h4>
+      ${d.registered.length ? `<div class="list">${d.registered.map((h) => `<div class="list-item"><div class="grow mono" style="word-break:break-all">${esc(h.domain)}</div>
+        <span>${h.mail ? '<span class="pill st-r">MX · recebe e-mail</span> ' : ""}${h.resolves ? '<span class="pill st-y">resolve</span>' : ""}${!h.mail && !h.resolves ? '<span class="pill">registrado</span>' : ""}</span></div>`).join("")}</div>`
+        : `<p class="meta">Nenhuma variante registrada encontrada.</p>`}</div>`).join("")}`;
+}
 pages.orgs = async (params) => {
   if (params.id) return orgView(params.id, orgDays(params));
   if (params.sector) return sectorReportView(params.sector, orgDays(params));
@@ -1657,6 +1676,9 @@ async function orgView(id, days) {
       <div class="card span-12" id="surface-card"><h3>Superfície de domínios e IPs <span class="meta">passivo</span><span class="more"><a href="#" id="surface-refresh">atualizar</a></span></h3>
         <p class="meta" style="margin-top:-6px">Mapa de superfície coletado só de fontes de terceiros (DNS, Team Cymru, RDAP, crt.sh) e da base local — não envia tráfego aos domínios do cliente. Inspirado no <b>domint</b>.</p>
         <div id="surface-body">${empty("carregando…")}</div></div>
+      <div class="card span-12" id="lookalike-card"><h3>Domínios sósia (typosquatting) <span class="meta">passivo</span><span class="more"><a href="#" id="lookalike-run">analisar</a></span></h3>
+        <p class="meta" style="margin-top:-6px">Gera variantes do nome do cliente (omissão, troca de tecla, homoglifo, hífen, palavra de phishing, TLD alternativo) e checa quais estão registradas e quais recebem e-mail (MX) — candidatos a phishing e fraude de boleto. Faz centenas de consultas DNS, por isso roda sob demanda. Para marcas curtas, variantes muito curtas são descartadas; confirme o registro antes de agir.</p>
+        <div id="lookalike-body">${empty('Clique em "analisar" para rodar a verificação.')}</div></div>
       <div class="card span-12"><h3>Recomendações</h3><ol class="org-recs">${p.recommendations.map((r) => `<li>${esc(r)}</li>`).join("")}</ol></div>
       ${sectorBlock(p.sector, days, "os")}
       <div class="card span-12 report-sources"><h3>Metodologia e fontes</h3>
@@ -1688,6 +1710,8 @@ async function orgView(id, days) {
   };
   $("#surface-refresh").onclick = (ev) => { ev.preventDefault(); loadSurface(o.id, true); };
   loadSurface(o.id);
+  let laRan = false;
+  $("#lookalike-run").onclick = (ev) => { ev.preventDefault(); loadLookalikes(o.id, laRan); laRan = true; };
 }
 
 async function sectorReportView(sector, days) {

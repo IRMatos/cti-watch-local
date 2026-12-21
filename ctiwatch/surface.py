@@ -263,6 +263,89 @@ def reputation(domain, ips):
     return hits
 
 
+# --------------------------------------------------------------- lookalikes (typosquatting)
+_MULTI_SUFFIX = ("com.br", "net.br", "org.br", "gov.br", "eco.br", "app.br", "co.uk", "com.mx",
+                 "com.ar", "com.co", "co.jp", "com.pt")
+_ALT_TLDS = ("com", "net", "org", "co", "io", "app", "online", "site", "info", "biz", "com.br", "net.br", "shop", "xyz")
+_PHISH_WORDS = ("login", "secure", "seguro", "account", "conta", "verify", "suporte", "atendimento",
+                "portal", "acesso", "app", "pay", "pagamento", "online", "web", "cliente")
+_KEYBOARD = {
+    "q": "wa", "w": "qeas", "e": "wrsd", "r": "etdf", "t": "rygf", "y": "tugh", "u": "yihj", "i": "uojk",
+    "o": "ipkl", "p": "ol", "a": "qwsz", "s": "awedxz", "d": "serfcx", "f": "drtgvc", "g": "ftyhbv",
+    "h": "gyujnb", "j": "huikmn", "k": "jiolm", "l": "kop", "z": "asx", "x": "zsdc", "c": "xdfv",
+    "v": "cfgb", "b": "vghn", "n": "bhjm", "m": "njk", "0": "9o", "1": "2l", "5": "s", "3": "e"}
+_HOMO = {"o": "0", "0": "o", "l": "1i", "1": "l", "i": "l1", "m": "rn", "s": "5", "e": "3", "b": "d", "g": "q", "rn": "m"}
+_LABEL_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")
+
+
+def _split_suffix(domain):
+    for suf in _MULTI_SUFFIX:
+        if domain.endswith("." + suf):
+            return domain[:-(len(suf) + 1)], suf
+    i = domain.rfind(".")
+    return domain[:i], domain[i + 1:]
+
+
+def _variants(domain):
+    base, tld = _split_suffix(domain)
+    if len(base) < 3:
+        return []
+    chars = set("abcdefghijklmnopqrstuvwxyz0123456789-")
+    labels = set()
+    n = len(base)
+    for i in range(n):
+        labels.add(base[:i] + base[i + 1:])                       # omissão
+        labels.add(base[:i] + base[i] + base[i:])                 # repetição
+        for sub in _KEYBOARD.get(base[i], ""):                    # tecla vizinha
+            labels.add(base[:i] + sub + base[i + 1:])
+        for sub in _HOMO.get(base[i], ""):                        # homoglifo
+            labels.add(base[:i] + sub + base[i + 1:])
+        for b in range(8):                                        # bitsquatting
+            c = chr(ord(base[i]) ^ (1 << b))
+            if c in chars:
+                labels.add(base[:i] + c + base[i + 1:])
+    for i in range(n - 1):
+        labels.add(base[:i] + base[i + 1] + base[i] + base[i + 2:])  # transposição
+    for i in range(1, n):
+        labels.add(base[:i] + "-" + base[i:])                    # hífen
+    # descarta rótulos com menos de 4 caracteres: o espaço de domínios curtos é saturado (quase todos
+    # registrados/estacionados) e gera falso positivo para marcas curtas. Palavra de phishing e TLD alternativo
+    # (abaixo) mantêm a marca inteira, então seguem válidos mesmo para marcas curtas.
+    labels = {l for l in labels if len(l) >= 4 and l != base and _LABEL_RE.match(l)}
+    out = {f"{l}.{tld}" for l in labels}
+    for w in _PHISH_WORDS:                                        # palavra de phishing
+        out.add(f"{base}-{w}.{tld}")
+        out.add(f"{w}-{base}.{tld}")
+    for t in _ALT_TLDS:                                           # TLD alternativo
+        if t != tld:
+            out.add(f"{base}.{t}")
+    out.discard(domain)
+    return sorted(out)
+
+
+def _variant_detail(doh, v):
+    a = _doh(doh, v, "A") or []
+    mx = bool(_doh(doh, v, "MX"))
+    return {"domain": v, "resolves": bool(a), "mail": mx}
+
+
+def lookalikes(doh, domain, cap=200):
+    """Variantes typosquatting: fase 1 marca as registradas (têm NS); fase 2 vê, só nessas, se resolvem (A)
+    e se recebem e-mail (MX). Tudo por DoH e em paralelo — o resolver do sistema é lento em NXDOMAIN no Windows."""
+    variants = _variants(domain)[:cap]
+    if not variants:
+        return {"checked": 0, "registered": []}
+    with ThreadPoolExecutor(40) as ex:
+        flags = list(ex.map(lambda v: (v, bool(_doh(doh, v, "NS"))), variants))
+    registered = [v for v, ok in flags if ok]
+    hits = []
+    if registered:
+        with ThreadPoolExecutor(40) as ex:
+            hits = list(ex.map(lambda v: _variant_detail(doh, v), registered))
+    hits.sort(key=lambda h: (not h["mail"], not h["resolves"], h["domain"]))
+    return {"checked": len(variants), "registered": hits}
+
+
 # --------------------------------------------------------------- sinais
 def _signals(dom):
     s = []
@@ -344,8 +427,44 @@ def collect(org, cfg, force=False):
     return out
 
 
+# lookalikes rodam à parte (centenas de consultas DNS): endpoint próprio, carregado sob demanda, cache separado
+_LA_CACHE = {}
+
+
+def _lookalike_signals(domains):
+    s = []
+    mail = [h["domain"] for d in domains for h in d["registered"] if h["mail"]]
+    serv = [h["domain"] for d in domains for h in d["registered"] if h["resolves"] and not h["mail"]]
+    if mail:
+        s.append({"sev": "MEDIUM", "text": f"{len(mail)} domínio(s) sósia podem receber e-mail (MX) — configuração "
+                  "usada em phishing e fraude de boleto: " + ", ".join(mail[:10]) + ("…" if len(mail) > 10 else "")})
+    if serv:
+        s.append({"sev": "LOW", "text": f"{len(serv)} domínio(s) sósia registrados apontando para um servidor: "
+                  + ", ".join(serv[:10]) + ("…" if len(serv) > 10 else "")})
+    return s
+
+
+def collect_lookalikes(org, cfg, force=False):
+    domains = [d.strip() for d in (org["domains"] or "").split(",") if d.strip()]
+    key = ",".join(domains)
+    cached = _LA_CACHE.get(org["id"])
+    if cached and not force and cached["key"] == key and time.time() - cached["ts"] < CACHE_TTL:
+        return cached["data"]
+    out = {"domains": [], "generated": db.now_iso()}
+    with _doh_client(cfg) as doh:
+        for d in domains:
+            out["domains"].append({"domain": d, **lookalikes(doh, d)})
+    reg = [h for d in out["domains"] for h in d["registered"]]
+    out["total"] = len(reg)
+    out["mail_total"] = sum(1 for h in reg if h["mail"])
+    out["signals"] = _lookalike_signals(out["domains"])
+    _LA_CACHE[org["id"]] = {"ts": time.time(), "key": key, "data": out}
+    return out
+
+
 def invalidate(org_id):
     _CACHE.pop(org_id, None)
+    _LA_CACHE.pop(org_id, None)
 
 
 # --------------------------------------------------------------- logo (acessa o site do cliente)
