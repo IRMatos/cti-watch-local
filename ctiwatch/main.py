@@ -1278,6 +1278,21 @@ def orgs_lookalikes(oid: int, force: bool = False):
     return surface.collect_lookalikes(o, config.load(), force=force)
 
 
+@app.get("/api/orgs/{oid}/stix")
+def orgs_stix(oid: int):
+    o = db.one("SELECT * FROM orgs WHERE id = ?", (oid,))
+    if not o:
+        raise HTTPException(404)
+    if not (o["domains"] or "").strip():
+        raise HTTPException(400, "Organização sem domínios para exportar")
+    surf = surface.collect(o, config.load())
+    la = surface.cached_lookalikes(oid)  # só inclui lookalikes já analisados (não dispara o scan lento)
+    bundle = surface.stix_bundle(o, surf, la)
+    slug = re.sub(r"[^a-z0-9]+", "-", (o["name"] or "org").lower()).strip("-") or f"org-{oid}"
+    from fastapi.responses import JSONResponse
+    return JSONResponse(bundle, headers={"Content-Disposition": f'attachment; filename="stix-{slug}.json"'})
+
+
 # ----------------------------------------------------------------- status de serviços
 def _status_services(where="", params=()):
     rows = db.rows(f"""SELECT s.*, st.level, st.label, st.summary, st.signals, st.latency_ms, st.checked, st.changed

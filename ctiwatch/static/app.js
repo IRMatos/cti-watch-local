@@ -1673,7 +1673,7 @@ async function orgView(id, days) {
       <div class="card span-6"><h3>IoCs no domínio da organização</h3><p class="meta" style="margin-top:-6px">Host da própria empresa em lista de URL/domínio malicioso: pode ser página comprometida servindo malware ou phishing, ou falso positivo do feed. Confirme antes de agir.</p>${iocTable(m.iocs_own, c.iocs_own)}</div>
       <div class="card span-6"><h3>Domínios e URLs usando a marca</h3><p class="meta" style="margin-top:-6px">Indicadores maliciosos que contêm o nome ou a raiz do domínio da empresa: candidatos a phishing e takedown.</p>${iocTable(m.iocs_brand, c.iocs_brand)}</div>
       ${p.status.length ? `<div class="card span-12"><h3>Status dos serviços</h3><div class="list">${p.status.map((s) => `<div class="list-item"><span class="dot ${lvl(s.level)[0]}"></span><div class="grow"><a href="#/status"><b>${esc(s.name)}</b></a><div class="meta">${esc(s.summary || "")}${s.checked ? " · " + ago(s.checked) : ""}</div></div><span class="pill st-${lvl(s.level)[0]}">${esc(lvl(s.level)[1])}</span></div>`).join("")}</div></div>` : ""}
-      <div class="card span-12" id="surface-card"><h3>Superfície de domínios e IPs <span class="meta">passivo</span><span class="more"><a href="#" id="surface-refresh">atualizar</a></span></h3>
+      <div class="card span-12" id="surface-card"><h3>Superfície de domínios e IPs <span class="meta">passivo</span><span class="more"><a href="#" id="surface-stix">STIX 2.1</a> · <a href="#" id="surface-refresh">atualizar</a></span></h3>
         <p class="meta" style="margin-top:-6px">Mapa de superfície coletado só de fontes de terceiros (DNS, Team Cymru, RDAP, crt.sh) e da base local — não envia tráfego aos domínios do cliente. Inspirado no <b>domint</b>.</p>
         <div id="surface-body">${empty("carregando…")}</div></div>
       <div class="card span-12" id="lookalike-card"><h3>Domínios sósia (typosquatting) <span class="meta">passivo</span><span class="more"><a href="#" id="lookalike-run">analisar</a></span></h3>
@@ -1709,6 +1709,18 @@ async function orgView(id, days) {
     } catch (err) { toast("Erro: " + err.message); }
   };
   $("#surface-refresh").onclick = (ev) => { ev.preventDefault(); loadSurface(o.id, true); };
+  $("#surface-stix").onclick = async (ev) => {
+    ev.preventDefault();
+    toast("Gerando bundle STIX…");
+    try {
+      const b = await api(`/api/orgs/${o.id}/stix`);
+      const blob = new Blob([JSON.stringify(b, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob), a = document.createElement("a");
+      a.href = url; a.download = `stix-${(o.name || "org").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}.json`;
+      a.click(); URL.revokeObjectURL(url);
+      toast(`STIX 2.1 gerado · ${b.objects.length} objetos`);
+    } catch (err) { toast("Erro: " + err.message, 6000); }
+  };
   loadSurface(o.id);
   let laRan = false;
   $("#lookalike-run").onclick = (ev) => { ev.preventDefault(); loadLookalikes(o.id, laRan); laRan = true; };

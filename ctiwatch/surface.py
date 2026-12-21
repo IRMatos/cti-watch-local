@@ -467,6 +467,108 @@ def invalidate(org_id):
     _LA_CACHE.pop(org_id, None)
 
 
+def cached_lookalikes(org_id):
+    """Lookalikes já calculados (sem rodar o scan). Usado no STIX, que não deve disparar a análise lenta."""
+    return (_LA_CACHE.get(org_id) or {}).get("data")
+
+
+# --------------------------------------------------------------- export STIX 2.1
+_STIX_NS = uuid.UUID("00abedb4-aa42-466c-9c01-fed23315a9b7")  # namespace de UUIDv5 para SCOs (STIX 2.1)
+
+
+def _now_stix():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def _sco_id(type_, props):
+    name = json.dumps(props, sort_keys=True, separators=(",", ":"))
+    return f"{type_}--{uuid.uuid5(_STIX_NS, name)}"  # determinístico: reimportar atualiza em vez de duplicar
+
+
+def _esc_stix(v):
+    return str(v).replace("\\", "\\\\").replace("'", "\\'")
+
+
+def _pattern_for(ioc, ioc_type):
+    t = (ioc_type or "").lower()
+    val = _esc_stix(ioc)
+    if "url" in t:
+        return f"[url:value = '{val}']"
+    if t in ("ip", "ip-dst", "ip-src", "ipv4", "cidr") or re.match(r"^\d+\.\d+\.\d+\.\d+$", ioc):
+        return f"[ipv4-addr:value = '{val}']"
+    return f"[domain-name:value = '{val}']"
+
+
+def stix_bundle(org, surf, la):
+    """Bundle STIX 2.1 da superfície: observáveis (domain/ip/AS) com resolves-to/belongs-to, indicadores para IoCs
+    (malicious-activity) e lookalikes (anomalous-activity), uma note com os sinais e um report que referencia tudo."""
+    now = _now_stix()
+    objs, seen = [], set()
+
+    def add(obj):
+        if obj["id"] not in seen:
+            seen.add(obj["id"])
+            objs.append(obj)
+        return obj["id"]
+
+    def rel(rtype, src, tgt):
+        add({"type": "relationship", "spec_version": "2.1", "id": f"relationship--{uuid.uuid4()}",
+             "created": now, "modified": now, "relationship_type": rtype, "source_ref": src, "target_ref": tgt})
+
+    def domain_name(value):
+        return add({"type": "domain-name", "spec_version": "2.1", "id": _sco_id("domain-name", {"value": value}), "value": value})
+
+    domain_ids = []
+    for dom in surf.get("domains", []):
+        did = domain_name(dom["domain"])
+        domain_ids.append(did)
+        for sub in dom.get("subdomains", [])[:300]:
+            domain_name(sub)
+        for a in dom.get("addresses", []):
+            ip = a["ip"]
+            v6 = ":" in ip
+            ipid = add({"type": "ipv6-addr" if v6 else "ipv4-addr", "spec_version": "2.1",
+                        "id": _sco_id("ipv6-addr" if v6 else "ipv4-addr", {"value": ip}), "value": ip})
+            rel("resolves-to", did, ipid)
+            num = int(re.sub(r"\D", "", (a.get("asn") or "").split()[0] or "0") or 0) if a.get("asn") else 0
+            if num:
+                asobj = {"type": "autonomous-system", "spec_version": "2.1",
+                         "id": _sco_id("autonomous-system", {"number": num}), "number": num}
+                if a.get("as_name"):
+                    asobj["name"] = a["as_name"]
+                rel("belongs-to", ipid, add(asobj))
+        for r in dom.get("reputation", []):
+            add({"type": "indicator", "spec_version": "2.1", "id": f"indicator--{uuid.uuid4()}", "created": now, "modified": now,
+                 "name": f"IoC: {r['ioc']}", "description": f"Listado em {r.get('source', '')}".strip(),
+                 "indicator_types": ["malicious-activity"], "pattern": _pattern_for(r["ioc"], r.get("type")),
+                 "pattern_type": "stix", "valid_from": now})
+
+    for dom in (la.get("domains", []) if la else []):
+        for h in dom.get("registered", []):
+            tags = []
+            if h.get("mail"):
+                tags.append("recebe e-mail")
+            if h.get("resolves"):
+                tags.append("resolve")
+            add({"type": "indicator", "spec_version": "2.1", "id": f"indicator--{uuid.uuid4()}", "created": now, "modified": now,
+                 "name": f"Lookalike: {h['domain']}", "description": f"Variante typosquatting de {dom['domain']}"
+                 + (f" ({', '.join(tags)})" if tags else ""), "indicator_types": ["anomalous-activity"],
+                 "pattern": f"[domain-name:value = '{_esc_stix(h['domain'])}']", "pattern_type": "stix", "valid_from": now})
+
+    sigs = [f"[{s['sev']}] {s['text']}" for dom in surf.get("domains", []) for s in dom.get("signals", [])]
+    if la:
+        sigs += [f"[{s['sev']}] {s['text']}" for s in la.get("signals", [])]
+    if sigs and domain_ids:
+        add({"type": "note", "spec_version": "2.1", "id": f"note--{uuid.uuid4()}", "created": now, "modified": now,
+             "abstract": f"Sinais da superfície — {org['name']}", "content": "\n".join(sigs), "object_refs": domain_ids})
+
+    refs = [o["id"] for o in objs] or [domain_name(org.get("name") or "n/a")]
+    objs.append({"type": "report", "spec_version": "2.1", "id": f"report--{uuid.uuid4()}", "created": now, "modified": now,
+                 "name": f"Superfície de domínios e IPs — {org['name']}", "report_types": ["threat-report"],
+                 "published": now, "object_refs": refs})
+    return {"type": "bundle", "id": f"bundle--{uuid.uuid4()}", "objects": objs}
+
+
 # --------------------------------------------------------------- logo (acessa o site do cliente)
 _LOGO_DIR_NAME = "logos"
 _ICON_RE = re.compile(r'<link[^>]+rel=["\']([^"\']*icon[^"\']*)["\'][^>]*>', re.I)
