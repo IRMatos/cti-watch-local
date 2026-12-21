@@ -11,3 +11,6 @@ data/
 
 # configuração local do Claude Code
 .claude/
+
+# logos de clientes buscadas em runtime no próprio site do cliente (artefato gerado)
+ctiwatch/static/logos/
