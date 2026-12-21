@@ -132,6 +132,9 @@ DEFAULT_CONFIG = {
         "webhook_type": "generic",
         "webhook_url": "",
     },
+    # superfície de domínios/IPs (clientes em destaque). OTX passive DNS exige chave gratuita (otx.alienvault.com);
+    # sem ela, a descoberta de subdomínios usa só crt.sh e HackerTarget.
+    "surface": {"otx_api_key": ""},
 }
 
 _lock = threading.Lock()

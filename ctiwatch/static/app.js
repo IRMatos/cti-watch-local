@@ -104,7 +104,7 @@ const pages = {};
 const TITLES = { dashboard: "Dashboard", ransomware: "Vítimas de Ransomware", groups: "Grupos de Ransomware", vulns: "Vulnerabilidades",
   news: "Notícias", iocs: "Indicadores de Comprometimento", alerts: "Watchlist & Alertas", collectors: "Saúde da Plataforma", settings: "Configurações", search: "Busca", resources: "Frameworks & Ferramentas de CTI",
   threats: "Diretório de Ameaças", reports: "Relatórios de Ameaças", sectors: "Ameaças por Setor", misp: "Integração MISP",
-  status: "Status de Serviços", exposure: "Exposição a Infostealers", orgs: "Organizações monitoradas" };
+  status: "Status de Serviços", exposure: "Exposição a Infostealers", orgs: "Organizações monitoradas", clients: "Clientes em destaque" };
 
 // ---- Dashboard
 const PERIODS = [[1, "24h"], [7, "7D"], [30, "30D"], [90, "90D"], [365, "1A"], [0, "Tudo"]];
@@ -1010,6 +1010,8 @@ pages.settings = async () => {
     <label>Atualizar dashboard a cada (s)</label><input type="number" min="0" data-k="ui.refresh_seconds" data-num value="${c.ui.refresh_seconds}">
     <label>Itens por página</label><input type="number" min="10" max="500" data-k="ui.page_size" data-num value="${c.ui.page_size}">
     <label>Retenção de dados (dias)</label><input type="number" min="7" data-k="retention_days" data-num value="${c.retention_days}">
+    <label>Chave OTX (AlienVault)</label><input type="password" data-k="surface.otx_api_key" value="${esc((c.surface || {}).otx_api_key || "")}" placeholder="opcional — passive DNS na superfície de clientes">
+    <div class="hint">Chave gratuita em otx.alienvault.com (Settings &gt; API). Enriquece a descoberta de subdomínios na superfície. Sem ela, usa crt.sh e HackerTarget.</div>
     <label>Proxy HTTP</label><input data-k="http.proxy" value="${esc(c.http.proxy)}" placeholder="http://proxy:3128 (opcional)">
     <label>Timeout HTTP (s)</label><input type="number" data-k="http.timeout_seconds" data-num value="${c.http.timeout_seconds}">
     <label>Porta do servidor</label><input type="number" data-k="server.port" data-num value="${c.server.port}">
@@ -1451,6 +1453,69 @@ function bindPeriod(page, params) {
   view.querySelectorAll(".period [data-d]").forEach((b) => (b.onclick = () => go(page, { ...params, days: b.dataset.d })));
 }
 
+pages.clients = async (params) => {
+  const days = orgDays(params);
+  const d = await api(`/api/clients?days=${days}`);
+  view.innerHTML = `<div class="card"><h3>Clientes em destaque<span class="more">${periodSeg(days)}</span></h3>
+      <p class="meta" style="margin-top:-6px">Seus clientes mais importantes, com marca e logo. Clique para abrir o relatório de CTI e a superfície de domínios e IPs.
+      Para destacar uma empresa, abra a organização e clique na estrela.</p></div>
+    ${d.clients.length ? `<div class="brand-grid">${d.clients.map(brandTile).join("")}</div>`
+      : `<div class="card" style="margin-top:16px">${empty('Nenhum cliente em destaque. Abra uma <a href="#/orgs">organização</a> e clique em <b>☆ destacar</b>.')}</div>`}`;
+  bindPeriod("clients", {});
+  view.querySelectorAll("[data-org]").forEach((t) => (t.onclick = () => go("orgs", { id: t.dataset.org, days })));
+};
+function brandInitials(name) {
+  return (name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+}
+function brandTile(p) {
+  const o = p.org, e = p.exposure;
+  const ico = `<div class="brand-ico"><span>${esc(brandInitials(o.name))}</span>${o.logo ? `<img src="${esc(o.logo)}" alt="" onerror="this.remove()">` : ""}</div>`;
+  return `<div class="brand-tile exp-${e.cls}" data-org="${o.id}">${ico}
+    <div class="brand-name">${flag(o.country)} ${esc(o.name)}</div><div class="meta">${SECTOR_ICON[o.sector] || ""} ${esc(o.sector)}</div>
+    ${expPill(e)}<div class="meta brand-dom mono">${esc((o.domains_list || []).join(", ") || "sem domínio")}</div>
+    ${p.alerts_unread ? `<div class="meta">🔴 ${p.alerts_unread} alerta(s) não lido(s)</div>` : ""}</div>`;
+}
+async function loadSurface(id, force) {
+  const body = $("#surface-body");
+  if (!body) return;
+  body.innerHTML = empty("coletando superfície (DNS, RDAP, crt.sh… pode levar alguns segundos)…");
+  try { body.innerHTML = surfaceHTML(await api(`/api/orgs/${id}/surface${force ? "?force=1" : ""}`)); }
+  catch (err) { body.innerHTML = `<div class="empty">Erro ao coletar: ${esc(err.message)}</div>`; }
+}
+function surfaceHTML(s) {
+  if (!s.domains || !s.domains.length) return empty("Nenhum domínio cadastrado para esta organização.");
+  const sc = s.signal_counts || {};
+  return `<div class="surface-sum"><span class="pill">${s.ip_total} IP(s)</span><span class="pill">${s.subdomain_total} subdomínio(s)</span>
+    ${sc.HIGH ? `<span class="pill st-r">${sc.HIGH} sinal(is) alto(s)</span>` : ""}${sc.MEDIUM ? `<span class="pill st-y">${sc.MEDIUM} médio(s)</span>` : ""}
+    <span class="meta">gerado ${ago(s.generated)}</span></div>` + s.domains.map(domSurface).join("");
+}
+function domSurface(d) {
+  if (d.error) return `<div class="surface-dom"><h4 class="section-title mono">${esc(d.domain)}</h4>${empty("Falha ao coletar: " + esc(d.error))}</div>`;
+  const dns = d.dns || {}, reg = d.registration, subs = d.subdomains || [], rep = d.reputation || [];
+  const sig = (d.signals || []).map((x) => `<li class="sig-${x.sev.toLowerCase()}"><b>[${x.sev}]</b> ${esc(x.text)}</li>`).join("");
+  const addrs = (d.addresses || []).map((a) => `<div class="addr"><div class="mono"><b>${esc(a.ip)}</b>${a.cdn ? ' <span class="pill st-y">CDN</span>' : ""}</div>
+      <div class="meta">${a.asn ? esc(a.asn) + (a.as_name ? " " + esc(a.as_name) : "") : "ASN ?"}${a.prefix ? " · " + esc(a.prefix) : ""}${a.cc ? " · " + esc(a.cc) : ""}</div>
+      ${a.ptr ? `<div class="meta mono" style="word-break:break-all">PTR: ${esc(a.ptr)}</div>` : ""}</div>`).join("") || empty("Sem IP resolvido.");
+  const kv = [];
+  if (dns.dns_provider) kv.push(["Provedor DNS", dns.dns_provider]);
+  if (dns.mail_provider) kv.push(["E-mail", dns.mail_provider]);
+  kv.push(["NS", (dns.ns || []).join(", ") || "—"], ["MX", (dns.mx || []).map((m) => `${m.pref} ${m.host}`).join(", ") || "—"]);
+  if (dns.spf) kv.push(["SPF", dns.spf]);
+  if (dns.dmarc) kv.push(["DMARC", dns.dmarc]);
+  kv.push(["CAA", (dns.caa || []).join(", ") || "nenhum"], ["DNSSEC", dns.dnssec ? "assinado" : "não assinado"]);
+  const regKv = reg ? [["Registrar", reg.registrar || "—"], ["Registrante", reg.registrant || "—"], ["Criado", reg.created || "—"],
+    ["Atualizado", reg.updated || "—"], ["Expira", reg.expires || "—"], ["Status", reg.status || "—"]] : null;
+  return `<div class="surface-dom"><h4 class="section-title mono">${esc(d.domain)}</h4>
+    ${sig ? `<ul class="sig-list">${sig}</ul>` : ""}
+    <div class="surface-grid">
+      <div><div class="sg-h">Endereços e rede</div><div class="list">${addrs}</div></div>
+      <div><div class="sg-h">DNS</div><dl class="kv tight">${kv.map(([k, v]) => `<dt>${k}</dt><dd class="mono" style="word-break:break-all">${esc(v)}</dd>`).join("")}</dl></div>
+      <div><div class="sg-h">Registro (RDAP)</div>${regKv ? `<dl class="kv tight">${regKv.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : empty("indisponível")}</div>
+      <div><div class="sg-h">Reputação (IoCs locais)</div>${rep.length ? `<div class="list">${rep.slice(0, 10).map((r) => `<div class="list-item"><div class="grow mono" style="word-break:break-all">${esc(r.ioc)}</div><span class="meta">${esc(r.source)}${r.malware ? " · " + esc(r.malware) : ""}</span></div>`).join("")}</div>` : empty("Nenhum IoC local bate.")}</div>
+    </div>
+    ${subs.length ? `<div class="sg-h">Subdomínios (${subs.length}) <span class="meta">${esc((d.sub_sources || ["crt.sh"]).join(" · "))}</span></div><div class="sub-tags">${subs.slice(0, 80).map((h) => `<span class="pill mono">${esc(h)}</span>`).join(" ")}${subs.length > 80 ? ` <span class="meta">+${subs.length - 80}</span>` : ""}</div>` : ""}
+    ${(d.gaps || []).length ? `<p class="meta">Falhas de fonte: ${esc(d.gaps.join("; "))}</p>` : ""}</div>`;
+}
 pages.orgs = async (params) => {
   if (params.id) return orgView(params.id, orgDays(params));
   if (params.sector) return sectorReportView(params.sector, orgDays(params));
@@ -1478,7 +1543,7 @@ function orgTile(p) {
   const o = p.org, c = p.counts;
   const n = (v, l, cls) => `<span class="org-n ${v ? cls : ""}"><b>${fmtNum(v)}</b> ${l}</span>`;
   return `<div class="org-tile exp-${p.exposure.cls}" data-org="${o.id}" title="${esc(p.exposure.reasons.join("\n") || "Nenhum achado no período")}">
-    <div class="org-head"><b>${flag(o.country)} ${esc(o.name)}</b>${expPill(p.exposure)}</div>
+    <div class="org-head"><b>${o.featured ? '<span class="star" title="Cliente em destaque">★</span> ' : ""}${flag(o.country)} ${esc(o.name)}</b>${expPill(p.exposure)}</div>
     <div class="meta">${esc(o.domains_list.join(", ") || "sem domínio cadastrado")}${o.enabled ? "" : " · pausada"}</div>
     <div class="org-ns">${n(c.victims, "ransomware", "crit")}${n(c.victims_mentioned, "citada", "warn")}${n(c.news, "notícias", "warn")}
       ${n(c.employees, "func. infostealer", "crit")}${n(c.iocs_own, "IoC domínio", "crit")}${n(c.iocs_brand, "IoC marca", "warn")}</div>
@@ -1563,6 +1628,7 @@ async function orgView(id, days) {
   const o = p.org, c = p.counts, m = p.matches, e = p.exposure;
   $("#page-title").textContent = `Relatório de CTI · ${o.name}`;
   view.innerHTML = `<div class="no-print org-nav"><span><a href="#/orgs?days=${days}">← organizações</a> · <a href="#/orgs?${qsOf({ sector: o.sector, days })}">relatório do setor ${esc(o.sector)}</a>
+      · <a href="#" id="org-feat">${o.featured ? "★ em destaque" : "☆ destacar"}</a>
       · <a href="javascript:window.print()">Imprimir / salvar PDF</a> · <a href="#" id="org-edit">editar</a> · <a href="#" id="org-del">remover</a>
       ${p.alerts_unread ? ` · <a href="#/alerts">🔴 ${p.alerts_unread} alerta(s) não lido(s)</a>` : ""}</span>${periodSeg(days)}</div>
     <div class="card org-hero exp-${e.cls}">
@@ -1588,6 +1654,9 @@ async function orgView(id, days) {
       <div class="card span-6"><h3>IoCs no domínio da organização</h3><p class="meta" style="margin-top:-6px">Host da própria empresa em lista de URL/domínio malicioso: pode ser página comprometida servindo malware ou phishing, ou falso positivo do feed. Confirme antes de agir.</p>${iocTable(m.iocs_own, c.iocs_own)}</div>
       <div class="card span-6"><h3>Domínios e URLs usando a marca</h3><p class="meta" style="margin-top:-6px">Indicadores maliciosos que contêm o nome ou a raiz do domínio da empresa: candidatos a phishing e takedown.</p>${iocTable(m.iocs_brand, c.iocs_brand)}</div>
       ${p.status.length ? `<div class="card span-12"><h3>Status dos serviços</h3><div class="list">${p.status.map((s) => `<div class="list-item"><span class="dot ${lvl(s.level)[0]}"></span><div class="grow"><a href="#/status"><b>${esc(s.name)}</b></a><div class="meta">${esc(s.summary || "")}${s.checked ? " · " + ago(s.checked) : ""}</div></div><span class="pill st-${lvl(s.level)[0]}">${esc(lvl(s.level)[1])}</span></div>`).join("")}</div></div>` : ""}
+      <div class="card span-12" id="surface-card"><h3>Superfície de domínios e IPs <span class="meta">passivo</span><span class="more"><a href="#" id="surface-refresh">atualizar</a></span></h3>
+        <p class="meta" style="margin-top:-6px">Mapa de superfície coletado só de fontes de terceiros (DNS, Team Cymru, RDAP, crt.sh) e da base local — não envia tráfego aos domínios do cliente. Inspirado no <b>domint</b>.</p>
+        <div id="surface-body">${empty("carregando…")}</div></div>
       <div class="card span-12"><h3>Recomendações</h3><ol class="org-recs">${p.recommendations.map((r) => `<li>${esc(r)}</li>`).join("")}</ol></div>
       ${sectorBlock(p.sector, days, "os")}
       <div class="card span-12 report-sources"><h3>Metodologia e fontes</h3>
@@ -1608,6 +1677,17 @@ async function orgView(id, days) {
     if (!confirm(`Remover ${o.name}? A entrada da watchlist e os alertas dela também são apagados.`)) return;
     await api(`/api/orgs/${o.id}`, { method: "DELETE" }); toast("Organização removida"); go("orgs", { days });
   };
+  $("#org-feat").onclick = async (ev) => {
+    ev.preventDefault();
+    const on = !o.featured;
+    try {
+      await api(`/api/orgs/${o.id}/featured`, { method: "POST", body: { on } });
+      toast(on ? "Marcada como cliente em destaque · buscando a logo…" : "Removida dos clientes em destaque");
+      render();
+    } catch (err) { toast("Erro: " + err.message); }
+  };
+  $("#surface-refresh").onclick = (ev) => { ev.preventDefault(); loadSurface(o.id, true); };
+  loadSurface(o.id);
 }
 
 async function sectorReportView(sector, days) {

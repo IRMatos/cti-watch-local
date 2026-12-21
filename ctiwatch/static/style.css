@@ -268,3 +268,32 @@ a.pill:hover { text-decoration: none; border-color: var(--accent); }
 .org-title { font-size: 20px; font-weight: 700; margin-bottom: 2px; }
 .org-nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
 .wl-scope { font-size: 11.5px; padding: 0 4px; height: auto; background: transparent; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); }
+
+/* ---- Clientes em destaque (marcas) e superfície de domínios/IPs ---- */
+.brand-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-top: 16px; }
+.brand-tile { border: 1px solid var(--border); border-top: 4px solid var(--low); border-radius: 12px; padding: 16px; background: var(--panel); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; box-shadow: var(--shadow); transition: border-color .15s; }
+.brand-tile:hover { border-color: var(--accent); }
+.brand-tile.exp-crit { border-top-color: var(--crit); } .brand-tile.exp-high { border-top-color: var(--high); }
+.brand-tile.exp-med { border-top-color: var(--med); } .brand-tile.exp-low, .brand-tile.exp-ok { border-top-color: var(--low); }
+.brand-ico { position: relative; width: 64px; height: 64px; border-radius: 14px; background: var(--panel-2); border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: center; margin-bottom: 4px; overflow: hidden; }
+.brand-ico span { font-size: 24px; font-weight: 700; color: var(--muted); }
+.brand-ico img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; padding: 8px; background: #fff; }
+.brand-name { font-weight: 700; font-size: 15px; }
+.brand-dom { word-break: break-all; font-size: 11px; }
+.star { color: var(--med); }
+.surface-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
+.surface-dom { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 12px; }
+.surface-dom:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+.surface-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 22px; }
+.sg-h { font-weight: 600; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 4px 0 6px; }
+.kv.tight { margin: 0; } .kv.tight dt { color: var(--muted); font-size: 12px; } .kv.tight dd { margin: 0 0 6px; font-size: 13px; }
+.sig-list { list-style: none; padding: 0; margin: 6px 0 12px; display: flex; flex-direction: column; gap: 4px; }
+.sig-list li { padding: 5px 10px; border-radius: 6px; font-size: 13px; background: var(--panel-2); border-left: 3px solid var(--muted); }
+.sig-list li.sig-high { border-left-color: var(--crit); } .sig-list li.sig-medium { border-left-color: var(--high); }
+.sig-list li.sig-low { border-left-color: var(--med); } .sig-list li.sig-info { border-left-color: var(--accent); }
+.sub-tags { display: flex; flex-wrap: wrap; gap: 5px; max-height: 180px; overflow: auto; }
+.sub-tags .pill { font-size: 11px; }
+.surface-grid .addr { margin-bottom: 10px; }
+.surface-grid .addr .pill { font-size: 10px; }

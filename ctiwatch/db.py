@@ -141,7 +141,8 @@ MIGRATIONS = {
     "iocs": [("last_seen", "TEXT")],
     "collector_runs": [("last_ok", "TEXT")],
     "threats": [("sectors", "TEXT DEFAULT '[]'")],
-    "orgs": [("news_mode", "TEXT DEFAULT 'it'"), ("exclude", "TEXT DEFAULT ''")],
+    "orgs": [("news_mode", "TEXT DEFAULT 'it'"), ("exclude", "TEXT DEFAULT ''"),
+             ("featured", "INTEGER DEFAULT 0"), ("logo", "TEXT DEFAULT ''")],
     "watchlist": [("label", "TEXT"), ("grp", "TEXT"), ("cve_scope", "TEXT DEFAULT 'all'"), ("since", "TEXT"),
                   ("news_scope", "TEXT DEFAULT 'all'")],
 }

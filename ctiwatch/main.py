@@ -16,7 +16,7 @@ from fastapi import Body, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, backfill, config, cveinfo, db, misp, notify, orgs, scheduler, vendorguess, watchlist
+from . import __version__, backfill, config, cveinfo, db, misp, notify, orgs, scheduler, surface, vendorguess, watchlist
 from .collectors import REGISTRY, client as http_client
 from .collectors import infostealers as infostealers_col
 from .collectors import status as status_col
@@ -1211,7 +1211,61 @@ def orgs_delete(oid: int):
         db.execute("DELETE FROM alerts WHERE watch_id = ?", (o["watch_id"],))
         db.execute("DELETE FROM watchlist WHERE id = ?", (o["watch_id"],))
     orgs.sync_infostealer_domains(set(orgs._split(o["domains"], r"[,\s]+")))
+    surface.invalidate(oid)
     return {"ok": True}
+
+
+# ----------------------------------------------------------------- clientes em destaque
+def _fetch_logo_bg(oid):
+    def job():
+        o = db.one("SELECT * FROM orgs WHERE id = ?", (oid,))
+        if not o:
+            return
+        try:
+            path = surface.fetch_logo(config.load(), o, str(STATIC))
+            if path:
+                db.execute("UPDATE orgs SET logo = ? WHERE id = ?", (path, oid))
+        except Exception:
+            log.exception("busca de logo da organização %s", oid)
+    threading.Thread(target=job, daemon=True).start()
+
+
+@app.get("/api/clients")
+def clients_list(days: int = 30):
+    rows = db.rows("SELECT id FROM orgs WHERE featured = 1 ORDER BY name")
+    with ThreadPoolExecutor(8) as ex:
+        profiles = list(ex.map(lambda r: orgs.profile(r["id"], days, full=False), rows))
+    profiles.sort(key=lambda p: -p["exposure"]["score"])
+    return {"clients": profiles, "days": days}
+
+
+@app.post("/api/orgs/{oid}/featured")
+def orgs_featured(oid: int, on: bool = Body(..., embed=True)):
+    o = db.one("SELECT * FROM orgs WHERE id = ?", (oid,))
+    if not o:
+        raise HTTPException(404)
+    db.execute("UPDATE orgs SET featured = ? WHERE id = ?", (1 if on else 0, oid))
+    if on and not (o.get("logo") or ""):
+        _fetch_logo_bg(oid)
+    return {"featured": bool(on)}
+
+
+@app.post("/api/orgs/{oid}/logo")
+def orgs_logo_refresh(oid: int):
+    if not db.one("SELECT id FROM orgs WHERE id = ?", (oid,)):
+        raise HTTPException(404)
+    _fetch_logo_bg(oid)
+    return {"ok": True}
+
+
+@app.get("/api/orgs/{oid}/surface")
+def orgs_surface(oid: int, force: bool = False):
+    o = db.one("SELECT * FROM orgs WHERE id = ?", (oid,))
+    if not o:
+        raise HTTPException(404)
+    if not (o["domains"] or "").strip():
+        return {"domains": [], "signal_counts": {}, "subdomain_total": 0, "ip_total": 0, "generated": db.now_iso()}
+    return surface.collect(o, config.load(), force=force)
 
 
 # ----------------------------------------------------------------- status de serviços
