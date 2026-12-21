@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CTI Watch Local</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z' fill='%2338bdf8'/></svg>">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script src="/static/vendor/chartjs-chart-geo.umd.min.js"></script>
+</head>
+<body>
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" width="28" height="28"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7z" fill="currentColor"/><path d="m11 16 3.5 3.5L21 13" stroke="var(--bg)" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>
+      <span id="brand-title">CTI Watch Local</span>
+    </div>
+    <nav>
+      <a href="#/dashboard" data-page="dashboard"><i>◧</i>Dashboard</a>
+      <a href="#/threats" data-page="threats"><i>☣</i>Ameaças</a>
+      <a href="#/ransomware" data-page="ransomware"><i>☠</i>Vítimas de Ransomware</a>
+      <a href="#/groups" data-page="groups"><i>⚑</i>Ranking de Grupos</a>
+      <a href="#/sectors" data-page="sectors"><i>▦</i>Setores</a>
+      <a href="#/vulns" data-page="vulns"><i>⚠</i>Vulnerabilidades</a>
+      <a href="#/iocs" data-page="iocs"><i>⌖</i>Indicadores (IoCs)</a>
+      <a href="#/news" data-page="news"><i>☰</i>Notícias</a>
+      <a href="#/status" data-page="status"><i>◉</i>Status de Serviços <b class="badge" id="status-badge" hidden>0</b></a>
+      <a href="#/orgs" data-page="orgs"><i>⌂</i>Organizações</a>
+      <a href="#/exposure" data-page="exposure"><i>⚿</i>Infostealers</a>
+      <a href="#/reports" data-page="reports"><i>▤</i>Relatórios</a>
+      <a href="#/alerts" data-page="alerts"><i>🔔</i>Watchlist &amp; Alertas <b class="badge" id="alert-badge" hidden>0</b></a>
+      <a href="#/misp" data-page="misp"><i>⇄</i>MISP</a>
+      <a href="#/resources" data-page="resources"><i>⧉</i>Frameworks &amp; Ferramentas</a>
+      <div class="nav-sep"></div>
+      <a href="#/collectors" data-page="collectors"><i>⟳</i>Saúde da Plataforma</a>
+      <a href="#/settings" data-page="settings"><i>⚙</i>Configurações</a>
+    </nav>
+    <div class="sidebar-foot" id="sidebar-foot">v1.0 · dados locais</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="menu-btn" title="Menu">☰</button>
+      <h1 id="page-title">Dashboard</h1>
+      <form id="global-search" class="search">
+        <input type="search" id="global-q" placeholder="Buscar vítima, CVE, IOC, notícia…" autocomplete="off">
+      </form>
+      <button class="icon-btn" id="theme-btn" title="Alternar tema">◐</button>
+      <button class="btn" id="refresh-btn" title="Coletar tudo agora">⟳ Atualizar</button>
+    </header>
+    <section id="view" class="view"></section>
+  </div>
+
+  <div class="modal" id="modal" hidden>
+    <div class="modal-box">
+      <button class="icon-btn modal-close" id="modal-close">✕</button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

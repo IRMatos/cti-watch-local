@@ -1,0 +1,64 @@
+{
+  "_info": "Catálogo inicial do monitor de status. statuspage = páginas Atlassian Statuspage (/api/v2/summary.json); components = só os componentes com este texto no nome; feed = rss:URL | google:URL | m365:URL | slack:URL | ioda:PAÍS; probe = URL testada daqui (HTTP); news = termos buscados na imprensa (alternativas com |).",
+  "groups": [
+    {"name": "Pagamentos e Pix", "services": [
+      {"id": "pix", "name": "Pix", "news": "Pix", "components": "pix",
+       "statuspage": ["https://status.pagbank.com.br", "https://status.pagar.me", "https://status.asaas.com", "https://status.iugu.com"],
+       "note": "O Banco Central não publica status em tempo real. O sinal vem dos componentes de Pix nas páginas de status de PSPs (PagBank, Pagar.me, Asaas, iugu) e de relatos na imprensa."},
+      {"id": "mercadopago", "name": "Mercado Pago", "statuspage": ["https://status.mercadopago.com"], "probe": "https://www.mercadopago.com.br", "news": "Mercado Pago"},
+      {"id": "pagbank", "name": "PagBank / PagSeguro", "statuspage": ["https://status.pagbank.com.br"], "news": "PagBank|PagSeguro"},
+      {"id": "picpay", "name": "PicPay", "probe": "https://www.picpay.com", "news": "PicPay"},
+      {"id": "pagarme", "name": "Pagar.me", "statuspage": ["https://status.pagar.me"]},
+      {"id": "cielo", "name": "Cielo", "probe": "https://www.cielo.com.br", "news": "Cielo"},
+      {"id": "stone", "name": "Stone", "probe": "https://www.stone.com.br", "news": "maquininha Stone|Stone fora do ar"},
+      {"id": "asaas", "name": "Asaas", "statuspage": ["https://status.asaas.com"], "enabled": false},
+      {"id": "iugu", "name": "iugu", "statuspage": ["https://status.iugu.com"], "enabled": false},
+      {"id": "ebanx", "name": "EBANX", "statuspage": ["https://status.ebanx.com"], "enabled": false}
+    ]},
+    {"name": "Bancos", "services": [
+      {"id": "nubank", "name": "Nubank", "probe": "https://nubank.com.br", "news": "Nubank"},
+      {"id": "itau", "name": "Itaú", "probe": "https://www.itau.com.br", "news": "Itaú"},
+      {"id": "bradesco", "name": "Bradesco", "probe": "https://banco.bradesco", "news": "Bradesco"},
+      {"id": "bb", "name": "Banco do Brasil", "probe": "https://www.bb.com.br", "news": "Banco do Brasil"},
+      {"id": "caixa", "name": "Caixa", "probe": "https://www.caixa.gov.br", "news": "Caixa|Caixa Tem"},
+      {"id": "santander", "name": "Santander", "probe": "https://www.santander.com.br", "news": "Santander"},
+      {"id": "inter", "name": "Inter", "probe": "https://inter.co", "news": "Banco Inter"},
+      {"id": "c6", "name": "C6 Bank", "probe": "https://www.c6bank.com.br", "news": "C6 Bank"}
+    ]},
+    {"name": "Governo", "services": [
+      {"id": "govbr", "name": "gov.br", "probe": "https://www.gov.br", "news": "gov.br"},
+      {"id": "receita", "name": "Receita Federal", "probe": "https://www.gov.br/receitafederal", "news": "Receita Federal|e-CAC"},
+      {"id": "inss", "name": "Meu INSS", "probe": "https://meu.inss.gov.br", "news": "Meu INSS|INSS"}
+    ]},
+    {"name": "Comunicação e redes sociais", "services": [
+      {"id": "whatsapp", "name": "WhatsApp", "probe": "https://web.whatsapp.com", "news": "WhatsApp"},
+      {"id": "instagram", "name": "Instagram", "probe": "https://www.instagram.com", "news": "Instagram"},
+      {"id": "facebook", "name": "Facebook", "probe": "https://www.facebook.com", "news": "Facebook"},
+      {"id": "youtube", "name": "YouTube", "probe": "https://www.youtube.com", "news": "YouTube"},
+      {"id": "x", "name": "X (Twitter)", "probe": "https://x.com", "news": "Twitter"},
+      {"id": "telegram", "name": "Telegram", "probe": "https://web.telegram.org", "news": "Telegram"},
+      {"id": "discord", "name": "Discord", "statuspage": ["https://discordstatus.com"], "news": "Discord"},
+      {"id": "zoom", "name": "Zoom", "statuspage": ["https://www.zoomstatus.com"]},
+      {"id": "slack", "name": "Slack", "feed": "slack:https://slack-status.com/api/v2.0.0/current"},
+      {"id": "reddit", "name": "Reddit", "statuspage": ["https://www.redditstatus.com"], "enabled": false}
+    ]},
+    {"name": "Nuvem e infraestrutura", "services": [
+      {"id": "aws", "name": "AWS", "feed": "rss:https://status.aws.amazon.com/rss/all.rss", "news": "AWS|Amazon Web Services"},
+      {"id": "azure", "name": "Microsoft Azure", "feed": "rss:https://azure.status.microsoft/en-us/status/feed/", "news": "Azure"},
+      {"id": "gcp", "name": "Google Cloud", "feed": "google:https://status.cloud.google.com/incidents.json"},
+      {"id": "cloudflare", "name": "Cloudflare", "statuspage": ["https://www.cloudflarestatus.com"], "news": "Cloudflare"},
+      {"id": "github", "name": "GitHub", "statuspage": ["https://www.githubstatus.com"]},
+      {"id": "atlassian", "name": "Atlassian (Jira, Confluence)", "statuspage": ["https://status.atlassian.com"]},
+      {"id": "digitalocean", "name": "DigitalOcean", "statuspage": ["https://status.digitalocean.com"], "enabled": false},
+      {"id": "internet-br", "name": "Internet no Brasil (IODA)", "feed": "ioda:BR",
+       "note": "Quedas de conectividade em escala de país detectadas pelo IODA (Georgia Tech): BGP, sondagem ativa e telescópio de rede."}
+    ]},
+    {"name": "Produtividade e IA", "services": [
+      {"id": "gworkspace", "name": "Google Workspace (Gmail, Drive)", "feed": "google:https://www.google.com/appsstatus/dashboard/incidents.json", "news": "Gmail|Google Drive"},
+      {"id": "m365", "name": "Microsoft 365 / Outlook", "feed": "m365:https://status.cloud.microsoft/api/posts/m365Consumer", "news": "Outlook|Microsoft 365|Microsoft Teams"},
+      {"id": "dropbox", "name": "Dropbox", "statuspage": ["https://status.dropbox.com"], "enabled": false},
+      {"id": "openai", "name": "ChatGPT / OpenAI", "statuspage": ["https://status.openai.com"], "news": "ChatGPT"},
+      {"id": "claude", "name": "Claude (Anthropic)", "statuspage": ["https://status.claude.com"]}
+    ]}
+  ]
+}

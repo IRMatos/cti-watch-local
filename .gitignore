@@ -1,0 +1,13 @@
+# ambiente e cache
+.venv/
+__pycache__/
+*.pyc
+
+# dados locais: banco SQLite, downloads e data/config.json (pode ter chaves de API do MISP, NVD, webhooks)
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# configuração local do Claude Code
+.claude/

@@ -1,0 +1,178 @@
+{
+  "note": "Fornecedores presentes nas edições recentes (2024-2025) dos Magic Quadrants do Gartner para segurança, agrupados por quadrante. A posição de cada um (líder, desafiante, visionário, nicho) muda a cada edição e não está registrada aqui. Em 'terms', alternativas separadas por | são buscadas como palavra inteira; '=nome' casa exatamente com o fabricante da CVE (nome no CPE do NVD). Edite este arquivo para incluir ou remover fornecedores.",
+  "categories": [
+    {
+      "id": "kev-top",
+      "name": "Mais explorados (CISA KEV)",
+      "gartner": "Fabricantes com mais CVEs no catálogo CISA KEV nos últimos 2 anos. Cada um vem com o filtro de CVEs recomendado pelo volume: Microsoft, Google e Linux publicam centenas de CVEs altas por mês, então só as críticas ou exploradas geram alerta.",
+      "vendors": [
+        {"name": "Microsoft", "terms": "Microsoft|=microsoft", "cve_scope": "critical", "note": "maior volume de CVEs e do KEV; Patch Tuesday na segunda terça do mês"},
+        {"name": "Google (Chrome / Android)", "terms": "=google|Google Chrome|Chromium|Android", "cve_scope": "critical"},
+        {"name": "Apple", "terms": "Apple|=apple|macOS|iPadOS|WebKit", "cve_scope": "relevant", "note": "zero-days explorados com frequência"},
+        {"name": "Adobe", "terms": "Adobe|=adobe|ColdFusion", "cve_scope": "critical"},
+        {"name": "Oracle", "terms": "Oracle|=oracle|WebLogic|E-Business Suite", "cve_scope": "critical", "note": "patch trimestral (CPU)"},
+        {"name": "Apache Software Foundation", "terms": "=apache|Apache Software Foundation|Apache Tomcat|Apache Struts|Apache HTTP Server|Apache ActiveMQ|Apache OFBiz|Apache Airflow|Log4j", "cve_scope": "critical"},
+        {"name": "Linux kernel", "terms": "Linux kernel|=linux", "cve_scope": "critical", "note": "milhares de CVEs por ano"},
+        {"name": "Mozilla (Firefox / Thunderbird)", "terms": "Mozilla|=mozilla|Firefox|Thunderbird", "cve_scope": "critical"},
+        {"name": "JetBrains (TeamCity)", "terms": "JetBrains|=jetbrains|TeamCity|YouTrack", "cve_scope": "critical"},
+        {"name": "VMware (Broadcom)", "terms": "VMware|=vmware|ESXi|vCenter|=broadcom", "cve_scope": "relevant"},
+        {"name": "SAP", "terms": "SAP|=sap|NetWeaver", "cve_scope": "relevant", "note": "patch na segunda terça do mês"},
+        {"name": "Progress (MOVEit / Telerik / WS_FTP)", "terms": "Progress Software|=progress|MOVEit|WS_FTP|Telerik|=telerik|LoadMaster|WhatsUp Gold", "cve_scope": "relevant"},
+        {"name": "SolarWinds", "terms": "SolarWinds|=solarwinds|Serv-U|Web Help Desk", "cve_scope": "relevant"},
+        {"name": "N-able", "terms": "N-able|=n-able|N-central", "cve_scope": "relevant"},
+        {"name": "ConnectWise", "terms": "ConnectWise|=connectwise|ScreenConnect", "cve_scope": "relevant"},
+        {"name": "SimpleHelp", "terms": "SimpleHelp|=simple-help", "cve_scope": "relevant"},
+        {"name": "Veeam", "terms": "Veeam|=veeam", "cve_scope": "relevant", "note": "alvo frequente de ransomware"},
+        {"name": "Commvault", "terms": "Commvault|=commvault", "cve_scope": "relevant"},
+        {"name": "Atlassian", "terms": "Atlassian|=atlassian|Confluence Server|Confluence Data Center|Jira Server|Jira Data Center|Bitbucket", "cve_scope": "relevant"},
+        {"name": "GitLab", "terms": "GitLab|=gitlab", "cve_scope": "relevant"},
+        {"name": "Zimbra", "terms": "Zimbra|=synacor|=zimbra", "cve_scope": "relevant"},
+        {"name": "Mitel", "terms": "Mitel|=mitel", "cve_scope": "relevant"},
+        {"name": "Sangoma (FreePBX)", "terms": "Sangoma|=sangoma|FreePBX", "cve_scope": "relevant"},
+        {"name": "CrushFTP", "terms": "CrushFTP|=crushftp", "cve_scope": "relevant"},
+        {"name": "Gladinet (CentreStack / Triofox)", "terms": "Gladinet|=gladinet|CentreStack|Triofox", "cve_scope": "relevant"},
+        {"name": "PaperCut", "terms": "PaperCut|=papercut", "cve_scope": "relevant"},
+        {"name": "Craft CMS", "terms": "Craft CMS|=craftcms", "cve_scope": "relevant"},
+        {"name": "Sitecore", "terms": "Sitecore|=sitecore", "cve_scope": "relevant"},
+        {"name": "Langflow", "terms": "Langflow|=langflow", "cve_scope": "relevant"},
+        {"name": "Synology", "terms": "Synology|=synology", "cve_scope": "relevant"},
+        {"name": "QNAP", "terms": "QNAP|=qnap", "cve_scope": "relevant"},
+        {"name": "Zyxel", "terms": "Zyxel|=zyxel", "cve_scope": "relevant"},
+        {"name": "D-Link", "terms": "D-Link|=dlink|=d-link", "cve_scope": "exploited", "note": "roteadores domésticos e fim de vida: só as exploradas"},
+        {"name": "TP-Link", "terms": "TP-Link|=tp-link", "cve_scope": "exploited", "note": "roteadores domésticos e fim de vida: só as exploradas"}
+      ]
+    },
+    {
+      "id": "firewall",
+      "name": "Firewalls de rede",
+      "gartner": "Magic Quadrant for Network Firewalls / Hybrid Mesh Firewall",
+      "vendors": [
+        {"name": "Palo Alto Networks", "terms": "Palo Alto Networks|=paloaltonetworks|PAN-OS|GlobalProtect"},
+        {"name": "Fortinet", "terms": "Fortinet|=fortinet|FortiOS|FortiGate|FortiProxy"},
+        {"name": "Check Point", "terms": "Check Point|=checkpoint"},
+        {"name": "Cisco", "terms": "Cisco|=cisco"},
+        {"name": "Juniper Networks", "terms": "Juniper Networks|=juniper|Junos"},
+        {"name": "Sophos", "terms": "Sophos|=sophos"},
+        {"name": "Forcepoint", "terms": "Forcepoint|=forcepoint"},
+        {"name": "WatchGuard", "terms": "WatchGuard|=watchguard"},
+        {"name": "Barracuda", "terms": "Barracuda Networks|=barracuda|=barracudanetworks"},
+        {"name": "Huawei", "terms": "Huawei|=huawei", "noisy": true},
+        {"name": "Hillstone Networks", "terms": "Hillstone|=hillstonenet"},
+        {"name": "Sangfor", "terms": "Sangfor|=sangfor"}
+      ]
+    },
+    {
+      "id": "epp",
+      "name": "Proteção de endpoint (EPP/EDR)",
+      "gartner": "Magic Quadrant for Endpoint Protection Platforms",
+      "vendors": [
+        {"name": "CrowdStrike", "terms": "CrowdStrike|=crowdstrike|Falcon Sensor"},
+        {"name": "Microsoft Defender", "terms": "Microsoft Defender|Defender for Endpoint|Microsoft Malware Protection Engine"},
+        {"name": "SentinelOne", "terms": "SentinelOne|=sentinelone"},
+        {"name": "Trend Micro", "terms": "Trend Micro|=trendmicro|Apex One|Deep Security"},
+        {"name": "ESET", "terms": "ESET|=eset"},
+        {"name": "Bitdefender", "terms": "Bitdefender|=bitdefender"},
+        {"name": "Trellix", "terms": "Trellix|=trellix|McAfee|=mcafee"},
+        {"name": "Broadcom (Symantec / Carbon Black)", "terms": "Symantec|=symantec|Carbon Black|=vmware_carbon_black"},
+        {"name": "Kaspersky", "terms": "Kaspersky|=kaspersky"},
+        {"name": "Cybereason", "terms": "Cybereason|=cybereason"},
+        {"name": "WithSecure", "terms": "WithSecure|F-Secure|=f-secure|=withsecure"},
+        {"name": "Cortex XDR (Palo Alto)", "terms": "Cortex XDR|Cortex XSOAR"}
+      ]
+    },
+    {
+      "id": "siem",
+      "name": "SIEM",
+      "gartner": "Magic Quadrant for Security Information and Event Management",
+      "vendors": [
+        {"name": "Splunk", "terms": "Splunk|=splunk"},
+        {"name": "Microsoft Sentinel", "terms": "Microsoft Sentinel|Azure Sentinel"},
+        {"name": "IBM", "terms": "IBM|=ibm|QRadar", "noisy": true},
+        {"name": "Google Security Operations", "terms": "Google Security Operations|Google SecOps|Chronicle SIEM|Mandiant"},
+        {"name": "Securonix", "terms": "Securonix|=securonix"},
+        {"name": "Exabeam / LogRhythm", "terms": "Exabeam|=exabeam|LogRhythm|=logrhythm"},
+        {"name": "Rapid7", "terms": "Rapid7|=rapid7|InsightVM|Nexpose|Metasploit Pro"},
+        {"name": "Elastic", "terms": "Elasticsearch|Kibana|Elastic Security|=elastic"},
+        {"name": "FortiSIEM", "terms": "FortiSIEM"},
+        {"name": "Sumo Logic", "terms": "Sumo Logic|=sumologic"},
+        {"name": "Gurucul", "terms": "Gurucul|=gurucul"},
+        {"name": "Devo", "terms": "Devo Technology|=devo"}
+      ]
+    },
+    {
+      "id": "sse",
+      "name": "Security Service Edge (SSE/SASE)",
+      "gartner": "Magic Quadrant for Security Service Edge / Single-Vendor SASE",
+      "vendors": [
+        {"name": "Zscaler", "terms": "Zscaler|=zscaler"},
+        {"name": "Netskope", "terms": "Netskope|=netskope"},
+        {"name": "Prisma Access (Palo Alto)", "terms": "Prisma Access|Prisma SD-WAN"},
+        {"name": "Cloudflare", "terms": "Cloudflare|=cloudflare"},
+        {"name": "Skyhigh Security", "terms": "Skyhigh Security|=skyhighsecurity"},
+        {"name": "Cato Networks", "terms": "Cato Networks|=catonetworks"},
+        {"name": "iboss", "terms": "iboss|=iboss"},
+        {"name": "Versa Networks", "terms": "Versa Networks|=versa-networks|=versa_networks|Versa Director"},
+        {"name": "Cisco Secure Access / Umbrella", "terms": "Cisco Umbrella|Cisco Secure Access|Cisco Secure Client|AnyConnect"}
+      ]
+    },
+    {
+      "id": "am",
+      "name": "Gestão de identidade e acesso",
+      "gartner": "Magic Quadrant for Access Management",
+      "vendors": [
+        {"name": "Okta", "terms": "Okta|=okta"},
+        {"name": "Microsoft Entra ID", "terms": "Microsoft Entra|Entra ID|Azure Active Directory|Azure AD"},
+        {"name": "Ping Identity", "terms": "Ping Identity|=pingidentity|PingFederate|ForgeRock|=forgerock"},
+        {"name": "IBM Security Verify", "terms": "IBM Security Verify|IBM Verify|Security Verify Access"},
+        {"name": "Thales", "terms": "Thales|=thalesgroup|=thales|SafeNet|Gemalto"},
+        {"name": "OneLogin", "terms": "OneLogin|=onelogin"},
+        {"name": "Transmit Security", "terms": "Transmit Security"}
+      ]
+    },
+    {
+      "id": "pam",
+      "name": "Acesso privilegiado (PAM)",
+      "gartner": "Magic Quadrant for Privileged Access Management",
+      "vendors": [
+        {"name": "CyberArk", "terms": "CyberArk|=cyberark"},
+        {"name": "BeyondTrust", "terms": "BeyondTrust|=beyondtrust"},
+        {"name": "Delinea", "terms": "Delinea|=delinea|Thycotic|=thycotic|Centrify"},
+        {"name": "One Identity", "terms": "One Identity|=oneidentity|Safeguard for Privileged"},
+        {"name": "Senhasegura (Segura)", "terms": "senhasegura|=senhasegura|=mt4networks"},
+        {"name": "WALLIX", "terms": "WALLIX|=wallix"},
+        {"name": "ARCON", "terms": "ARCON PAM|=arconnet"},
+        {"name": "Keeper Security", "terms": "Keeper Security|=keepersecurity|Keeper Password Manager"},
+        {"name": "Netwrix", "terms": "Netwrix|=netwrix"}
+      ]
+    },
+    {
+      "id": "ast",
+      "name": "Segurança de aplicações (AST)",
+      "gartner": "Magic Quadrant for Application Security Testing",
+      "vendors": [
+        {"name": "Checkmarx", "terms": "Checkmarx|=checkmarx"},
+        {"name": "Black Duck (ex-Synopsys)", "terms": "Black Duck|=synopsys|=blackduck|Coverity"},
+        {"name": "OpenText (Fortify)", "terms": "OpenText|=opentext|Fortify|Micro Focus|=microfocus"},
+        {"name": "Veracode", "terms": "Veracode|=veracode"},
+        {"name": "Snyk", "terms": "Snyk|=snyk"},
+        {"name": "HCLSoftware (AppScan)", "terms": "HCL AppScan|AppScan|=hcltech"},
+        {"name": "Contrast Security", "terms": "Contrast Security|=contrastsecurity"},
+        {"name": "Sonar", "terms": "SonarQube|=sonarsource"},
+        {"name": "Mend.io", "terms": "Mend.io|WhiteSource"}
+      ]
+    },
+    {
+      "id": "edge",
+      "name": "Outros fornecedores de segurança (sem MQ próprio)",
+      "gartner": "Fora dos Magic Quadrants: gestão de vulnerabilidades e borda/acesso remoto que aparecem com frequência no CISA KEV",
+      "vendors": [
+        {"name": "Tenable", "terms": "Tenable|=tenable|Nessus"},
+        {"name": "Qualys", "terms": "Qualys|=qualys"},
+        {"name": "Ivanti", "terms": "Ivanti|=ivanti|Pulse Secure|=pulsesecure"},
+        {"name": "Citrix / NetScaler", "terms": "Citrix|=citrix|NetScaler"},
+        {"name": "F5", "terms": "F5 Networks|=f5|BIG-IP"},
+        {"name": "SonicWall", "terms": "SonicWall|=sonicwall"}
+      ]
+    }
+  ]
+}
