@@ -127,7 +127,7 @@ def _loop():
                     run_async(name)
                     started += 1
             if time.time() - last_purge > 6 * 3600:
-                db.purge(int(cfg.get("retention_days", 180)))
+                db.purge(int(cfg.get("retention_days", 180)), int(cfg.get("news_retention_days", 30)))
                 last_purge = time.time()
         except Exception:
             log.exception("Erro no agendador")

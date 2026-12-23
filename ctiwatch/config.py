@@ -1,6 +1,7 @@
 """Configuração: data/config.json, criado a partir dos padrões abaixo na primeira execução."""
 import copy
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -11,6 +12,7 @@ CONFIG_PATH = DATA_DIR / "config.json"
 DEFAULT_CONFIG = {
     "server": {"host": "127.0.0.1", "port": 8000},
     "retention_days": 400,
+    "news_retention_days": 30,   # notícias: mantém 1 mês de histórico (limpeza periódica pelo agendador)
     "http": {"timeout_seconds": 60, "user_agent": "CTI-Watch-Local/1.0", "proxy": ""},
     "ui": {
         "title": "CTI Watch Local",
@@ -135,6 +137,10 @@ DEFAULT_CONFIG = {
     # superfície de domínios/IPs (clientes em destaque). OTX passive DNS exige chave gratuita (otx.alienvault.com);
     # sem ela, a descoberta de subdomínios usa só crt.sh e HackerTarget.
     "surface": {"otx_api_key": ""},
+    # autenticação opcional (opt-in). Deixe enabled=false para o uso local de sempre; ligue antes de expor na rede.
+    # A senha é guardada só como hash Argon2id (gere com tools/gerar_hash.py ou a variável CTIWATCH_ADMIN_PASSWORD_HASH);
+    # a chave de assinatura da sessão vem da variável de ambiente CTIWATCH_SESSION_SECRET.
+    "auth": {"enabled": False, "admin_password_hash": "", "session_ttl_seconds": 28800},
 }
 
 _lock = threading.Lock()
@@ -151,7 +157,8 @@ def _merge(base, override):
     return out
 
 
-def load() -> dict:
+def _load_raw() -> dict:
+    """Configuração do disco mesclada com os padrões, SEM aplicar segredos de ambiente."""
     with _lock:
         DATA_DIR.mkdir(parents=True, exist_ok=True)
         if not CONFIG_PATH.exists():
@@ -164,6 +171,11 @@ def load() -> dict:
         return _merge(DEFAULT_CONFIG, user)
 
 
+def load() -> dict:
+    # variáveis de ambiente têm precedência e nunca são gravadas no arquivo (só valem em runtime)
+    return apply_environment_secrets(_load_raw())
+
+
 def save(cfg: dict) -> dict:
     merged = _merge(DEFAULT_CONFIG, cfg)
     with _lock:
@@ -172,3 +184,80 @@ def save(cfg: dict) -> dict:
         tmp.write_text(json.dumps(merged, indent=2, ensure_ascii=False), encoding="utf-8")
         tmp.replace(CONFIG_PATH)
     return merged
+
+
+# --------------------------------------------------------------- segredos: máscara e ambiente
+MASK = "********"
+SENSITIVE_KEYS = {"api_key", "abusech_auth_key", "otx_api_key", "webhook_url", "admin_password_hash"}
+
+# segredos que podem vir de variável de ambiente (precedência sobre data/config.json), sem alterar a resposta pública
+_ENV_SECRETS = {
+    "CTIWATCH_NVD_API_KEY": ("collectors", "nvd", "api_key"),
+    "CTIWATCH_ABUSECH_AUTH_KEY": ("collectors", "iocs", "abusech_auth_key"),
+    "CTIWATCH_MISP_API_KEY": ("collectors", "misp", "api_key"),
+    "CTIWATCH_WEBHOOK_URL": ("notifications", "webhook_url"),
+    "CTIWATCH_OTX_API_KEY": ("surface", "otx_api_key"),
+    "CTIWATCH_ADMIN_PASSWORD_HASH": ("auth", "admin_password_hash"),
+}
+
+
+def apply_environment_secrets(cfg: dict) -> dict:
+    for env_name, path in _ENV_SECRETS.items():
+        value = os.getenv(env_name)
+        if not value:
+            continue
+        target = cfg
+        for key in path[:-1]:
+            target = target.setdefault(key, {})
+        target[path[-1]] = value
+    return cfg
+
+
+def public_view(value):
+    """Cópia da configuração com os segredos trocados por uma máscara (nunca devolve o valor real)."""
+    def walk(node, key=None):
+        if key in SENSITIVE_KEYS:
+            return MASK if node else ""
+        if isinstance(node, dict):
+            return {k: walk(v, k) for k, v in node.items()}
+        if isinstance(node, list):
+            return [walk(v) for v in node]
+        return node
+    return walk(copy.deepcopy(value))
+
+
+def _merge_preserving_secrets(base, override):
+    """Como _merge, mas um segredo igual à máscara (ou vazio) não sobrescreve o valor já guardado."""
+    out = copy.deepcopy(base)
+    for key, value in (override or {}).items():
+        if key in SENSITIVE_KEYS:
+            if value in (None, "", MASK):
+                continue
+            out[key] = value
+        elif isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge_preserving_secrets(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def save_public_update(cfg: dict) -> dict:
+    """Salva uma atualização vinda da interface, preservando segredos que chegaram mascarados.
+    Mescla sobre a config do disco (sem segredos de ambiente), para não gravar valores de ambiente no arquivo."""
+    merged = _merge_preserving_secrets(_load_raw(), cfg)
+    return save(merged)
+
+
+def reset_preserving_secrets() -> dict:
+    """Volta tudo aos padrões, mas mantém os segredos já guardados no arquivo."""
+    base = copy.deepcopy(DEFAULT_CONFIG)
+
+    def copy_secrets(src, dst):
+        for k, v in (src or {}).items():
+            if k in SENSITIVE_KEYS and v:
+                dst[k] = v
+            elif isinstance(v, dict) and isinstance(dst.get(k), dict):
+                copy_secrets(v, dst[k])
+
+    copy_secrets(_load_raw(), base)
+    return save(base)

@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from . import db
+from . import db, netguard
 
 CACHE_TTL = 6 * 3600
 _CACHE = {}  # org_id -> {"ts": epoch, "key": str, "data": dict}
@@ -28,7 +28,8 @@ _CDN = ("CLOUDFLARE", "AKAMAI", "FASTLY", "AMAZON", "AWS", "MICROSOFT", "GOOGLE"
 
 def _http(cfg):
     ua = (cfg.get("http", {}) or {}).get("user_agent", "CTI-Watch-Local/1.0")
-    return httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": ua})
+    # event_hooks bloqueia SSRF: a busca de logo acessa o domínio do cliente (influenciável)
+    return httpx.Client(timeout=20, follow_redirects=True, headers={"User-Agent": ua}, event_hooks=netguard.HOOKS)
 
 
 def _doh_client(cfg):

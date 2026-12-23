@@ -126,7 +126,7 @@ def sync(org_id: int):
 
 
 def sync_infostealer_domains(removed=()):
-    cfg = config.load()
+    cfg = config._load_raw()  # _load_raw: não injeta segredos de ambiente, que não devem ir para o arquivo
     c = cfg["collectors"].setdefault("infostealers", {})
     cur = [clean_domain(d) for d in c.get("domains", [])]
     wanted = {d for o in db.rows("SELECT domains FROM orgs WHERE enabled = 1 AND infostealers = 1")

@@ -6,6 +6,7 @@ import re
 from datetime import date, datetime, timedelta, timezone
 import io
 import logging
+import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
@@ -13,10 +14,10 @@ from pathlib import Path
 from urllib.parse import quote_plus
 
 from fastapi import Body, FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, backfill, config, cveinfo, db, misp, notify, orgs, scheduler, surface, vendorguess, watchlist
+from . import __version__, auth, backfill, config, cveinfo, db, misp, notify, orgs, scheduler, surface, vendorguess, watchlist
 from .collectors import REGISTRY, client as http_client
 from .collectors import infostealers as infostealers_col
 from .collectors import status as status_col
@@ -48,6 +49,62 @@ async def lifespan(_app):
 app = FastAPI(title="CTI Watch Local", version=__version__, lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
+# ----------------------------------------------------------------- segurança
+_STARTUP_CFG = config.load()
+AUTH_ON = auth.enabled(_STARTUP_CFG)
+PUBLIC_API = {"/api/auth/login", "/api/auth/me", "/api/health/live"}
+
+
+def _validate_security(cfg):
+    """Impede iniciar de forma insegura (fora do loopback sem autenticação) e valida o setup de auth."""
+    host = (cfg.get("server") or {}).get("host", "127.0.0.1")
+    if host not in ("127.0.0.1", "localhost", "::1") and not auth.enabled(cfg):
+        raise RuntimeError(f"Recusando iniciar: host {host} não é loopback e a autenticação está desligada. "
+                           "Ligue auth.enabled antes de expor o serviço na rede.")
+    if auth.enabled(cfg):
+        auth.session_secret()  # exige CTIWATCH_SESSION_SECRET (falha cedo se faltar)
+        if not auth.configured_hash(cfg):
+            raise RuntimeError("auth.enabled=true mas sem senha definida. Gere o hash com "
+                               "tools/gerar_hash.py e grave em auth.admin_password_hash "
+                               "(ou na variável CTIWATCH_ADMIN_PASSWORD_HASH).")
+
+
+_validate_security(_STARTUP_CFG)
+
+
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; "
+        "frame-ancestors 'none'")
+    return response
+
+
+if AUTH_ON:
+    from starlette.middleware.sessions import SessionMiddleware
+
+    @app.middleware("http")
+    async def protect_api(request, call_next):
+        path = request.url.path
+        if path.startswith("/api/") and path not in PUBLIC_API:
+            if not request.session.get(auth.SESSION_USER):
+                return JSONResponse({"detail": "Autenticação necessária"}, status_code=401)
+            if request.method in auth.MUTATING and not auth.csrf_ok(request):
+                return JSONResponse({"detail": "Token CSRF inválido"}, status_code=403)
+        return await call_next(request)
+
+    # add_middleware fica mais externo que o @app.middleware acima → request.session já existe no protect_api
+    app.add_middleware(
+        SessionMiddleware, secret_key=auth.session_secret(), session_cookie="cti_session",
+        max_age=int((_STARTUP_CFG.get("auth") or {}).get("session_ttl_seconds", 28800)),
+        same_site="lax", https_only=os.getenv("CTIWATCH_COOKIE_SECURE", "0") == "1")
+
 
 @app.middleware("http")
 async def no_stale_assets(request, call_next):
@@ -61,6 +118,36 @@ async def no_stale_assets(request, call_next):
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
+
+
+# ----------------------------------------------------------------- autenticação (rotas públicas)
+@app.get("/api/health/live")
+def health_live():
+    return {"status": "ok"}
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request):
+    if not AUTH_ON:
+        return {"authenticated": True, "auth_required": False, "csrf_token": None}
+    user = request.session.get(auth.SESSION_USER)
+    return {"authenticated": bool(user), "auth_required": True,
+            "csrf_token": request.session.get(auth.SESSION_CSRF) if user else None}
+
+
+@app.post("/api/auth/login")
+def auth_login(body: auth.LoginRequest, request: Request):
+    if not AUTH_ON:
+        return {"authenticated": True, "auth_required": False, "csrf_token": None}
+    csrf = auth.login(request, body.password, config.load())
+    return {"authenticated": True, "auth_required": True, "csrf_token": csrf}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request):
+    if AUTH_ON:
+        auth.logout(request)
+    return {"ok": True}
 
 
 # ----------------------------------------------------------------- helpers
@@ -79,7 +166,13 @@ def _like(q, cols):
     return ("(" + " OR ".join(f"{c} LIKE ? COLLATE NOCASE" for c in cols) + ")", [f"%{q}%"] * len(cols))
 
 
+def _clamp(limit, offset=0, maxv=1000):
+    # evita LIMIT negativo (que no SQLite desliga a paginação) e OFFSET negativo
+    return max(1, min(int(limit), maxv)), max(0, int(offset))
+
+
 def _page(table, filters, order, limit, offset, cols="*"):
+    limit, offset = _clamp(limit, offset)
     where, params = _where(filters)
     total = db.one(f"SELECT COUNT(*) n FROM {table} {where}", params)["n"]
     items = db.rows(f"SELECT {cols} FROM {table} {where} ORDER BY {order} LIMIT ? OFFSET ?", [*params, limit, offset])
@@ -276,6 +369,7 @@ def _top_sql(sql, since, limit=10):
 def alert_groups(where: str = "", params=(), order: str = "created DESC, item_date DESC", limit: int = 100, offset: int = 0):
     """Alertas agrupados por item: a mesma vítima ou notícia que casa com vários termos (Itaú, Bradesco, Santander)
     vira uma linha só, com os termos juntos. ids = os alertas do grupo (para marcar como lido)."""
+    limit, offset = _clamp(limit, offset)
     sql = f"""SELECT item_type, item_id, MIN(id) id, GROUP_CONCAT(id) ids, GROUP_CONCAT(term, char(31)) terms,
                      GROUP_CONCAT(watch_id) watch_ids, MAX(title) title, MAX(item_date) item_date, MAX(created) created,
                      MIN(read) read FROM alerts {where} GROUP BY item_type, item_id"""
@@ -384,6 +478,7 @@ def cves(q: str = None, kev: bool = False, severity: str = None, min_cvss: float
 
 @app.get("/api/cves/vendors")
 def cve_vendors(q: str = None, limit: int = 200):
+    limit, _ = _clamp(limit, maxv=1000)
     where, params = _where([_like(q, ["vendor"]), ("vendor <> ?", "")])
     return db.rows(
         f"""SELECT vendor, COUNT(*) total, SUM(severity = 'CRITICAL') critical, SUM(kev) kev,
@@ -1092,7 +1187,7 @@ def infostealers_add(domain: str = Body(..., embed=True)):
     d = infostealers_col.clean_domain(domain)
     if not infostealers_col.DOMAIN_RE.match(d):
         raise HTTPException(400, "Domínio inválido")
-    cfg = config.load()
+    cfg = config._load_raw()  # _load_raw: não injeta segredos de ambiente, que não devem ir para o arquivo
     lst = cfg["collectors"]["infostealers"].setdefault("domains", [])
     if d not in lst:
         lst.append(d)
@@ -1102,7 +1197,7 @@ def infostealers_add(domain: str = Body(..., embed=True)):
 
 @app.delete("/api/infostealers/domains/{domain}")
 def infostealers_del(domain: str):
-    cfg = config.load()
+    cfg = config._load_raw()  # idem: preserva o arquivo sem gravar segredos de ambiente
     lst = cfg["collectors"]["infostealers"].get("domains", [])
     cfg["collectors"]["infostealers"]["domains"] = [x for x in lst if infostealers_col.clean_domain(x) != domain]
     config.save(cfg)
@@ -1464,17 +1559,19 @@ def misp_push(body: dict = Body(...)):
 
 @app.get("/api/config")
 def get_config():
-    return config.load()
+    return config.public_view(config.load())
 
 
 @app.put("/api/config")
 def put_config(cfg: dict = Body(...)):
-    return config.save(cfg)
+    # segredos chegam mascarados da interface; _merge_preserving_secrets mantém o valor já guardado
+    return config.public_view(config.save_public_update(cfg))
 
 
 @app.post("/api/config/reset")
 def reset_config():
-    return config.save(config.DEFAULT_CONFIG)
+    # volta aos padrões, mas preserva os segredos já guardados (não apaga chaves sem pedido explícito)
+    return config.public_view(config.reset_preserving_secrets())
 
 
 @app.post("/api/notifications/test")

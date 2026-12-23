@@ -1,6 +1,7 @@
 """Coletores de dados. Cada um expõe run(cfg) -> (itens_processados, mensagem)."""
 import httpx
 
+from .. import netguard
 from . import epss, exploits, infostealers, iocs, kev, misp, news, nvd, orgs, ransomlook, ransomware, status, threats
 
 REGISTRY = {
@@ -26,6 +27,7 @@ def client(cfg: dict) -> httpx.Client:
         "timeout": http.get("timeout_seconds", 60),
         "headers": {"User-Agent": http.get("user_agent", "CTI-Watch-Local/1.0")},
         "follow_redirects": True,
+        "event_hooks": netguard.HOOKS,  # bloqueia SSRF (sonda/feeds de serviços personalizados)
     }
     if http.get("proxy"):
         kwargs["proxy"] = http["proxy"]

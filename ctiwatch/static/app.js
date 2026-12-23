@@ -37,18 +37,78 @@ const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); 
 // para um carregamento lento não escrever por cima da página nova
 let renderSeq = 0;
 class StaleRender extends Error {}
+
+// ------------------------------------------------------------------ autenticação (opcional) e URLs seguras
+let CSRF_TOKEN = null;
+const AUTH = { required: false, authed: true };
+
+// aceita só http(s) em links vindos de fontes externas (rejeita javascript:, data: etc.)
+function safeUrl(u) {
+  u = u == null ? "" : String(u).trim();
+  return /^https?:\/\//i.test(u) ? esc(u) : "#";
+}
+function openExternal(u) {
+  u = u == null ? "" : String(u).trim();
+  if (/^https?:\/\//i.test(u)) window.open(u, "_blank", "noopener");
+}
+
 async function api(path, opts = {}) {
   const seq = renderSeq;
-  const o = { ...opts, headers: { "Content-Type": "application/json", ...(opts.headers || {}) } };
+  const method = (opts.method || "GET").toUpperCase();
+  const headers = { "Content-Type": "application/json", ...(opts.headers || {}) };
+  if (CSRF_TOKEN && ["POST", "PUT", "PATCH", "DELETE"].includes(method)) headers["X-CSRF-Token"] = CSRF_TOKEN;
+  const o = { ...opts, headers, credentials: "same-origin" };
   if (o.body && typeof o.body !== "string") o.body = JSON.stringify(o.body);
   const r = await fetch(path, o);
   if (!o.method && !opts.keep && seq !== renderSeq) throw new StaleRender("página trocada");
+  if (r.status === 401 && path !== "/api/auth/login") { CSRF_TOKEN = null; showLogin(); throw new Error("Sessão expirada"); }
   if (!r.ok) {
     let msg = r.statusText;
     try { msg = (await r.json()).detail || msg; } catch {}
     throw new Error(msg);
   }
   return r.json();
+}
+
+async function checkAuth() {
+  try {
+    const m = await api("/api/auth/me");
+    AUTH.required = !!m.auth_required;
+    AUTH.authed = !!m.authenticated;
+    if (m.csrf_token) CSRF_TOKEN = m.csrf_token;
+  } catch {}
+}
+
+function showLogin(msg) {
+  CSRF_TOKEN = null;
+  let o = document.getElementById("login-overlay");
+  if (!o) { o = document.createElement("div"); o.id = "login-overlay"; document.body.appendChild(o); }
+  o.style.cssText = "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--bg,#0b1120);padding:20px";
+  o.innerHTML = `<form id="login-form" class="card" style="width:340px;max-width:92vw">
+      <h3>CTI Watch Local</h3>
+      <p class="meta" style="margin-top:-6px">Acesso restrito. Informe a senha administrativa.</p>
+      <input type="password" id="login-pass" placeholder="Senha" autocomplete="current-password" style="width:100%;box-sizing:border-box">
+      <div id="login-err" class="meta" style="color:var(--crit,#f87171);min-height:18px;margin:8px 0"></div>
+      <button class="btn" type="submit" style="width:100%">Entrar</button></form>`;
+  document.getElementById("login-form").onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api("/api/auth/login", { method: "POST", body: { password: document.getElementById("login-pass").value } });
+      CSRF_TOKEN = r.csrf_token; AUTH.authed = true;
+      o.remove();
+      bootApp();
+    } catch (err) {
+      document.getElementById("login-err").textContent = err.message || "Falha no login";
+    }
+  };
+  document.getElementById("login-pass").focus();
+  if (msg) document.getElementById("login-err").textContent = msg;
+}
+
+async function bootApp() {
+  try { CFG = await api("/api/config"); } catch {}
+  applyUi();
+  render();
 }
 function toast(msg, ms = 3200) {
   const t = $("#toast");
@@ -337,7 +397,7 @@ function cveList(items, kev = false) {
 function newsList(items) {
   if (!items.length) return empty("Sem notícias coletadas ainda.");
   return `<div class="list">${items.map((n) => `
-    <div class="list-item"><div class="grow"><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+    <div class="list-item"><div class="grow"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>
     <div class="meta">${esc(n.feed)} · ${fmtDate(n.published)}</div></div></div>`).join("")}</div>`;
 }
 function alertList(items) {
@@ -510,15 +570,15 @@ async function cveModal(c) {
   const d = Array.isArray(c.refs) ? c : await api(`/api/cves/${encodeURIComponent(c.cve_id)}/details`).catch(() => null);
   if (!d || !$("#cve-adv")) return;
   $("#cve-adv").innerHTML = d.advisory
-    ? `<a target="_blank" rel="noopener" href="${esc(d.advisory)}">${esc(hostOf(d.advisory))}</a>${d.cna ? ` <span class="meta">· CNA ${esc(d.cna)}</span>` : ""}
+    ? `<a target="_blank" rel="noopener" href="${safeUrl(d.advisory)}">${esc(hostOf(d.advisory))}</a>${d.cna ? ` <span class="meta">· CNA ${esc(d.cna)}</span>` : ""}
        <div class="meta mono" style="word-break:break-all">${esc(d.advisory)}</div>`
     : d.refs_loaded ? "não identificada nas referências" : "referências ainda não carregadas";
   $("#cve-ex").innerHTML = (d.exploit_links.map((e) => `<div><span class="pill ${e.source === "Metasploit" ? "HIGH" : "CRITICAL"}">${esc(e.source)}</span>
-      <a target="_blank" rel="noopener" href="${esc(e.url)}">${esc(e.title || e.url)}</a></div>`).join("") || `<span class="meta">nenhum exploit público conhecido</span>`) +
+      <a target="_blank" rel="noopener" href="${safeUrl(e.url)}">${esc(e.title || e.url)}</a></div>`).join("") || `<span class="meta">nenhum exploit público conhecido</span>`) +
     `<div style="margin-top:4px"><a target="_blank" rel="noopener" href="${esc(d.exploitdb_search)}">Buscar ${esc(c.cve_id)} no Exploit-DB →</a></div>`;
   const refs = d.refs || [];
   $("#cve-refs").innerHTML = refs.length ? `<div class="ref-list">${refs.map((r, i) => `<div ${i >= 8 ? 'class="more-ref" hidden' : ""}>
-      <a target="_blank" rel="noopener" href="${esc(r.url)}">${esc(hostOf(r.url))}</a> ${(r.tags || []).map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}
+      <a target="_blank" rel="noopener" href="${safeUrl(r.url)}">${esc(hostOf(r.url))}</a> ${(r.tags || []).map((t) => `<span class="pill">${esc(t)}</span>`).join(" ")}
       <div class="meta mono" style="word-break:break-all">${esc(r.url)}</div></div>`).join("")}</div>
     ${refs.length > 8 ? `<button class="btn ghost sm" id="refs-more">mostrar todas (${refs.length})</button>` : ""}` : "—";
   const more = $("#refs-more");
@@ -547,7 +607,7 @@ pages.news = async (params) => {
     <button class="btn">Filtrar</button><button class="btn ghost" type="button" id="clear-f">Limpar</button><span class="spacer"></span>
     <a class="btn ghost" href="/api/export/news.csv?${qsOf(params)}">⬇ CSV</a></form>
     <div class="card"><div class="list">${data.items.map((n) => `
-      <div class="list-item"><div class="grow"><a href="${esc(n.link)}" target="_blank" rel="noopener"><b>${esc(n.title)}</b></a>
+      <div class="list-item"><div class="grow"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener"><b>${esc(n.title)}</b></a>
       <div class="meta">${esc(n.feed)} · ${fmtDate(n.published)}</div><div class="meta clamp" style="margin-top:4px">${esc(n.summary)}</div></div></div>`).join("") || empty("Nenhuma notícia.")}</div>
     <div class="pager">${fmtNum(data.total)} notícias <button class="btn ghost sm" id="prev" ${offset <= 0 ? "disabled" : ""}>‹</button><button class="btn ghost sm" id="next" ${offset + size >= data.total ? "disabled" : ""}>›</button></div></div>`;
   const form = $("#filters");
@@ -581,7 +641,7 @@ pages.iocs = async (params) => {
       modal(`<h2 class="mono" style="word-break:break-all">${esc(i.ioc)}</h2><button class="btn sm" id="copy">Copiar</button>
         <dl class="kv"><dt>Tipo</dt><dd>${esc(i.type)}${i.tor ? ` ${torPill(i)} <span class="meta">nó de saída Tor: o tráfego pode ser de qualquer usuário da rede Tor, bloquear pode afetar usuários legítimos</span>` : ""}</dd><dt>Malware</dt><dd>${esc(i.malware)}</dd><dt>Fonte</dt><dd>${esc(i.source)}</dd>
         <dt>Primeira vez</dt><dd>${fmtDate(i.first_seen)}</dd><dt>Confiança</dt><dd>${i.confidence ?? "—"}</dd><dt>Tags / contexto</dt><dd>${esc(i.tags)}</dd>
-        <dt>Referência</dt><dd>${i.reference ? `<a target="_blank" rel="noopener" href="${esc(i.reference)}">${esc(i.reference)}</a>` : "—"}</dd></dl>`);
+        <dt>Referência</dt><dd>${i.reference ? `<a target="_blank" rel="noopener" href="${safeUrl(i.reference)}">${esc(i.reference)}</a>` : "—"}</dd></dl>`);
       $("#copy").onclick = () => navigator.clipboard.writeText(i.ioc).then(() => toast("Copiado"));
     },
   });
@@ -703,9 +763,9 @@ pages.alerts = async (params) => {
 function cveAlertLinks(c) {
   const ex = c.exploits[0];
   return `<div class="alert-links">${exploitPill(c.exploit_status)}${c.kev ? '<span class="pill kev">KEV</span>' : ""}
-    ${c.advisory ? `<a target="_blank" rel="noopener" href="${esc(c.advisory)}" title="${esc(c.advisory)}">📄 Divulgação original · ${esc(hostOf(c.advisory))}</a>`
+    ${c.advisory ? `<a target="_blank" rel="noopener" href="${safeUrl(c.advisory)}" title="${esc(c.advisory)}">📄 Divulgação original · ${esc(hostOf(c.advisory))}</a>`
       : `<span class="meta">divulgação original: ${c.in_db ? "buscando nas referências…" : "abra para buscar no NVD"}</span>`}
-    ${ex ? `<a target="_blank" rel="noopener" href="${esc(ex.url)}" title="${esc(ex.title)}">💥 ${esc(ex.source)}${c.exploits.length > 1 ? ` (+${c.exploits.length - 1})` : ""}</a>`
+    ${ex ? `<a target="_blank" rel="noopener" href="${safeUrl(ex.url)}" title="${esc(ex.title)}">💥 ${esc(ex.source)}${c.exploits.length > 1 ? ` (+${c.exploits.length - 1})` : ""}</a>`
       : `<a target="_blank" rel="noopener" href="${esc(c.exploitdb_search)}" class="meta">buscar no Exploit-DB</a>`}</div>`;
 }
 async function openAlert(type, id) {
@@ -716,10 +776,10 @@ async function openAlert(type, id) {
   catch (err) { return toast(err.message, 6000); }
   if (type === "cves") return cveModal(it);
   if (type === "victims") return victimModal(it);
-  if (type === "news") return window.open(it.link, "_blank", "noopener");
+  if (type === "news") return openExternal(it.link);
   modal(`<h2 class="mono" style="word-break:break-all">${esc(it.ioc)}</h2><dl class="kv"><dt>Tipo</dt><dd>${esc(it.type)}</dd><dt>Malware</dt><dd>${esc(it.malware)}</dd>
     <dt>Fonte</dt><dd>${esc(it.source)}</dd><dt>Visto</dt><dd>${fmtDate(it.first_seen)}</dd><dt>Tags</dt><dd>${esc(it.tags)}</dd>
-    <dt>Referência</dt><dd>${it.reference ? `<a target="_blank" rel="noopener" href="${esc(it.reference)}">${esc(it.reference)}</a>` : "—"}</dd></dl>`);
+    <dt>Referência</dt><dd>${it.reference ? `<a target="_blank" rel="noopener" href="${safeUrl(it.reference)}">${esc(it.reference)}</a>` : "—"}</dd></dl>`);
 }
 const showVictim = (id) => openAlert("victims", id);
 const showCve = (id) => openAlert("cves", id);
@@ -783,7 +843,7 @@ async function statusModal(sid) {
         <td><span class="pill st-${lvl(x.level)[0]}">${lvl(x.level)[1]}</span></td><td class="desc">${esc(x.msg)}</td></tr>`).join("") || `<tr><td colspan="3">${empty("Ainda não verificado.")}</td></tr>`}</table></div>
     <h4 class="section-title">Últimos 7 dias</h4><canvas id="st-chart" height="90"></canvas>
     <h4 class="section-title">Relatos na imprensa</h4>
-    ${s.reports.length ? `<div class="list">${s.reports.map((r) => `<div class="list-item"><div class="grow"><a target="_blank" rel="noopener" href="${esc(r.link)}">${esc(r.title)}</a>
+    ${s.reports.length ? `<div class="list">${s.reports.map((r) => `<div class="list-item"><div class="grow"><a target="_blank" rel="noopener" href="${safeUrl(r.link)}">${esc(r.title)}</a>
       <div class="meta">${esc(r.source)} · ${fmtDate(r.published)}</div></div></div>`).join("")}</div>` : empty(s.news ? `Nenhum relato guardado para “${esc(s.news)}”.` : "Este serviço não busca relatos na imprensa.")}
     <p class="meta" style="margin-top:12px">${pagesLinks ? `Páginas de status: ${pagesLinks} · ` : ""}${s.probe ? `Teste: <span class="mono">${esc(s.probe)}</span> · ` : ""}
       <a target="_blank" rel="noopener" href="${esc(s.downdetector)}">procurar no Downdetector ↗</a></p>`);
@@ -1375,7 +1435,7 @@ pages.misp = async (params) => {
           <span class="spacer"></span><span class="meta">${fmtNum(ev.total)} eventos</span></form>
         <div class="table-wrap"><table><tr><th>Data</th><th>Evento</th><th>Org</th><th>Ameaça</th><th>Atributos</th></tr>
         ${ev.items.map((e) => `<tr><td class="nowrap">${fmtDate(e.date, false)}<div class="meta">alterado ${ago(e.timestamp)}</div></td>
-          <td><a target="_blank" rel="noopener" href="${esc(e.url)}"><b>#${esc(e.event_id)}</b> ${esc(e.info)}</a>
+          <td><a target="_blank" rel="noopener" href="${safeUrl(e.url)}"><b>#${esc(e.event_id)}</b> ${esc(e.info)}</a>
             <div>${e.published ? "" : '<span class="pill">não publicado</span> '}${e.tags.slice(0, 8).map((t) => `<span class="pill">${esc(t.replace(/^misp-galaxy:/, ""))}</span>`).join(" ")}</div></td>
           <td>${esc(e.org)}</td><td class="nowrap">${esc(e.threat_label)}<div class="meta">${esc(e.analysis_label)}</div></td>
           <td><a href="#/iocs?${qsOf({ source: "MISP", q: "evento " + e.event_id + ":" })}">${fmtNum(e.attribute_count)}</a></td></tr>`).join("") ||
@@ -1611,7 +1671,7 @@ function iocTable(rows, total) {
 const newsSource = (n) => (/^Fonte: (.+?) · /.exec(n.summary || "") || [])[1] || n.feed;
 function orgNewsList(items) {
   if (!items.length) return empty("Nenhuma menção relacionada a segurança no período.");
-  return `<div class="list">${items.slice(0, 30).map((n) => `<div class="list-item"><div class="grow"><a href="${esc(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+  return `<div class="list">${items.slice(0, 30).map((n) => `<div class="list-item"><div class="grow"><a href="${safeUrl(n.link)}" target="_blank" rel="noopener">${esc(n.title)}</a>
     <div class="meta">${esc(newsSource(n))} · ${fmtDate(n.published)}${n.also?.length ? ` · <span title="${esc(n.also.join(", "))}">também em ${n.also.length} outro(s) veículo(s): ${esc(n.also.slice(0, 3).join(", "))}${n.also.length > 3 ? "…" : ""}</span>` : ""}</div></div><span class="pill ${NEWS_CAT_PILL[n.category] || ""}">${esc(n.category)}</span></div>`).join("")}</div>
     ${items.length > 30 ? `<p class="meta">Mostrando 30 de ${items.length}.</p>` : ""}`;
 }
@@ -1787,7 +1847,7 @@ pages.resources = async (params) => {
       if (!items.length) return "";
       return `<div class="res-group"><h3>${esc(c)} · ${items.length}</h3><div class="res-grid">${items.map((r) => `
         <div class="res-card">
-          <a class="title" href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.name)} ↗</a>
+          <a class="title" href="${safeUrl(r.url)}" target="_blank" rel="noopener">${esc(r.name)} ↗</a>
           <div class="desc">${esc(r.description || "")}</div>
           <div class="host">${esc(host(r.url))}${r.custom ? ' · <span class="pill">personalizado</span>' : ""}</div>
           ${r.custom ? `<button class="icon-btn rm" data-rm="${r.idx}" title="Remover">✕</button>` : ""}
@@ -1892,7 +1952,7 @@ window.addEventListener("unhandledrejection", (e) => { if (e.reason instanceof S
 window.go = go; window.closeModal = closeModal; window.showCve = showCve; window.openAlert = openAlert;
 
 (async () => {
-  try { CFG = await api("/api/config"); } catch {}
-  applyUi();
-  render();
+  await checkAuth();                                  // autenticação é opt-in: sem ela, auth_required=false
+  if (AUTH.required && !AUTH.authed) { showLogin(); return; }
+  bootApp();
 })();

@@ -400,17 +400,21 @@ def target_sectors(labels=(), description: str = "") -> list:
 
 def recompute_priority(conn):
     """Nota de prioridade 0-100 e status de exploração de cada CVE."""
+    # KEV (explorada no mundo real) tem precedência sobre módulo do Metasploit: uma CVE no KEV é
+    # 'in_the_wild' mesmo que também exista módulo Metasploit (que sozinho seria 'weaponized').
     conn.execute("""
         UPDATE cves SET exploit_status = CASE
-            WHEN EXISTS (SELECT 1 FROM exploits e WHERE e.cve_id = cves.cve_id AND e.source = 'metasploit') THEN 'weaponized'
             WHEN kev = 1 THEN 'in_the_wild'
+            WHEN EXISTS (SELECT 1 FROM exploits e WHERE e.cve_id = cves.cve_id AND e.source = 'metasploit') THEN 'weaponized'
             WHEN EXISTS (SELECT 1 FROM exploits e WHERE e.cve_id = cves.cve_id) THEN 'poc'
             ELSE 'none' END""")
+    # o +7 garante que KEV com módulo Metasploit fique acima de KEV sem módulo (sem o rebaixamento antigo)
     conn.execute("""
         UPDATE cves SET priority = MIN(100, CAST(ROUND(
             COALESCE(cvss, CASE WHEN kev = 1 THEN 7.5 ELSE 5 END) * 5.5
             + COALESCE(epss, 0) * 20
             + CASE exploit_status WHEN 'in_the_wild' THEN 25 WHEN 'weaponized' THEN 18 WHEN 'poc' THEN 8 ELSE 0 END
+            + CASE WHEN kev = 1 AND EXISTS (SELECT 1 FROM exploits e WHERE e.cve_id = cves.cve_id AND e.source = 'metasploit') THEN 7 ELSE 0 END
             + CASE WHEN ransomware_use = 'Known' THEN 5 ELSE 0 END) AS INTEGER))""")
     conn.execute("""
         UPDATE cves SET action = CASE
@@ -471,13 +475,15 @@ def norm_date(value) -> str:
     return dt.strftime("%Y-%m-%dT%H:%M:%S")
 
 
-def purge(retention_days: int):
+def purge(retention_days: int, news_retention_days: int = 30):
     cutoff = ago_iso(days=retention_days)
+    # notícias têm retenção própria (padrão 1 mês): o volume é alto e perdem relevância rápido
+    news_cutoff = ago_iso(days=max(1, int(news_retention_days or 30)))
     with connect() as c:
         # itens com alerta da watchlist ficam, para o alerta continuar abrindo
         keep = "NOT IN (SELECT item_id FROM alerts WHERE item_type = '{}')"
         c.execute(f"DELETE FROM victims WHERE discovered < ? AND id {keep.format('victims')}", (cutoff,))
-        c.execute(f"DELETE FROM news WHERE published < ? AND id {keep.format('news')}", (cutoff,))
+        c.execute(f"DELETE FROM news WHERE published < ? AND id {keep.format('news')}", (news_cutoff,))
         c.execute(f"DELETE FROM iocs WHERE COALESCE(last_seen, first_seen) < ? AND id {keep.format('iocs')}", (cutoff,))
         c.execute(f"DELETE FROM cves WHERE kev = 0 AND published < ? AND cve_id {keep.format('cves')}", (cutoff,))
         c.execute("DELETE FROM misp_events WHERE timestamp < ?", (cutoff,))
